@@ -727,7 +727,14 @@ $('#burger').addEventListener('click', () => menu.showModal());
 menu.addEventListener('click', (ev) => {
   if (ev.target === menu || ev.target.closest('a')) menu.close();
 });
-window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+// Transição leve só na troca de tela, não a cada atualização dos dados.
+window.addEventListener('hashchange', () => {
+  render();
+  scrollTo(0, 0);
+  view.classList.remove('enter');
+  void view.offsetWidth; // reinicia a animação em trocas seguidas
+  view.classList.add('enter');
+});
 window.addEventListener('storage', () => { reload(); render(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
