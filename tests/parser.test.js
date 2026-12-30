@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCommand, wordsToDigits, DEFAULT_CATEGORIES } from '../app/js/parser.js';
 import { dueEvents, pastLeads, readingDue, streak, calendarLink, weekDays, monthWeeks, shiftDate } from '../app/js/reminders.js';
+import { totals, fallbackCategory } from '../app/js/money.js';
 
 const now = new Date(2026, 11, 30, 10, 0); // quarta, 30/12/2026
 const p = (text, categories) => parseCommand(text, { now, categories });
@@ -94,4 +95,21 @@ test('semana e mês da agenda', () => {
   assert.equal(monthWeeks('2026-02-01').length, 4);
   assert.equal(shiftDate('2026-12-30', 'semana', 1), '2027-01-06');
   assert.equal(shiftDate('2027-01-31', 'mes', 1), '2027-02-01');
+});
+
+test('entradas e saídas por voz', () => {
+  const got = (t) => pick(p(t), ['cents', 'categoryId', 'description']);
+  assert.deepEqual(got('recebi 3.000 de salário'), { cents: 300000, categoryId: 'salario', description: 'Salário' });
+  assert.deepEqual(got('caiu o salário de 2 mil'), { cents: 200000, categoryId: 'salario', description: 'Salário' });
+  assert.equal(p('ganhei 150 de freela').categoryId, 'renda-extra');
+  assert.equal(p('recebi 40 do João').categoryId, 'outras-entradas');
+  assert.equal(p('guardei 200 na poupança').categoryId, 'poupanca');
+  assert.equal(p('transferi 500 reais entre minhas contas').categoryId, 'transferencias');
+  assert.equal(p('paguei 90 de luz').categoryId, 'contas');
+});
+
+test('totais do mês', () => {
+  const m = [['salario', 300000], ['mercado', 8000], ['poupanca', 20000], ['transferencias', 50000]].map(([categoryId, cents]) => ({ categoryId, cents }));
+  assert.deepEqual(totals(m, DEFAULT_CATEGORIES), { entradas: 300000, saidas: 28000, gasto: 8000, saldo: 272000 });
+  assert.equal(fallbackCategory(DEFAULT_CATEGORIES, { id: 'c-x', kind: 'entrada' }), 'outras-entradas');
 });

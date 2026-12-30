@@ -1,6 +1,7 @@
 import { parseCommand, isoDate } from './parser.js';
 import { state, save, reload, replaceState, uid, upsert, remove, addCategory } from './store.js';
 import { eventDate, leadLabel, pastLeads, dueEvents, readingDue, streak, calendarLink, weekDays, monthWeeks, shiftDate } from './reminders.js';
+import { KINDS, kindOf, totals, fallbackCategory } from './money.js';
 import { listen, voiceSupported } from './voice.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -33,6 +34,7 @@ function toast(msg) {
 
 const monthExpenses = (m) => state.expenses.filter((e) => e.date.startsWith(m));
 const sum = (list) => list.reduce((a, e) => a + e.cents, 0);
+const spent = (m) => monthExpenses(m).filter((e) => kindOf(state.categories, e.categoryId) === 'gasto');
 const upcoming = () => {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
@@ -81,12 +83,16 @@ const eventItem = (e) => `
     <span class="grow">${esc(e.title)}<small>${day(e.date, { weekday: 'long' })}${e.time ? ` · ${e.time}` : ''}</small></span>
   </button></li>`;
 
-const expenseItem = (e) => `
+const expenseItem = (e) => {
+  const kind = kindOf(state.categories, e.categoryId);
+  const sign = kind === 'entrada' ? '+ ' : kind === 'ignorar' ? '' : '− ';
+  return `
   <li><button data-act="edit-expense" data-id="${e.id}">
     <span class="date">${day(e.date)}</span>
-    <span class="grow">${esc(e.description)}<small>${esc(catName(e.categoryId))}</small></span>
-    <b>${money(e.cents)}</b>
+    <span class="grow">${esc(e.description)}<small>${esc(catName(e.categoryId))}${kind === 'ignorar' ? ' · não conta' : ''}</small></span>
+    <b class="${kind}">${sign}${money(e.cents)}</b>
   </button></li>`;
+};
 
 const screens = {
   inicio() {
@@ -96,9 +102,9 @@ const screens = {
     return `
       <section class="card hint">
         <p>Toque no microfone e diga, por exemplo:</p>
-        <ul><li>“Gastei 80 no mercado”</li><li>“Consulta dia 10 às 15h”</li><li>“Criar categoria pet”</li></ul>
+        <ul><li>“Gastei 80 no mercado”</li><li>“Recebi 3.000 de salário”</li><li>“Consulta dia 10 às 15h”</li><li>“Criar categoria pet”</li></ul>
       </section>
-      <a class="card stat" href="#gastos"><span>Gastos do mês</span><strong>${money(sum(monthExpenses(today().slice(0, 7))))}</strong></a>
+      <a class="card stat" href="#gastos"><span>Gastos do mês</span><strong>${money(sum(spent(today().slice(0, 7))))}</strong></a>
       <a class="card stat" href="#leitura"><span>Leitura de hoje</span><strong>${read} <em>de ${goal} min</em></strong>
         <div class="meter"><i style="width:${Math.min(100, (read / goal) * 100)}%"></i></div></a>
       <section class="card"><h2>Próximos compromissos</h2>
@@ -109,14 +115,15 @@ const screens = {
 
   gastos() {
     const items = monthExpenses(month).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-    const byCat = Object.entries(items.reduce((acc, e) => ({ ...acc, [e.categoryId]: (acc[e.categoryId] || 0) + e.cents }), {})).sort((a, b) => b[1] - a[1]);
+    const t = totals(items, state.categories);
+    const byCat = Object.entries(spent(month).reduce((acc, e) => ({ ...acc, [e.categoryId]: (acc[e.categoryId] || 0) + e.cents }), {})).sort((a, b) => b[1] - a[1]);
     const max = byCat[0]?.[1] || 1;
-    const total = sum(items);
+    const total = t.gasto;
     const [y, m] = month.split('-').map(Number);
     const history = Array.from({ length: 6 }, (_, i) => {
       const d = new Date(y, m - 6 + i, 1);
       const key = isoDate(d).slice(0, 7);
-      return { key, label: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''), total: sum(monthExpenses(key)) };
+      return { key, label: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''), total: sum(spent(key)) };
     });
     const top = Math.max(1, ...history.map((h) => h.total));
     return `
@@ -125,15 +132,23 @@ const screens = {
         <h2>${day(`${month}-15`, { month: 'long', year: 'numeric' })}</h2>
         <button data-act="month" data-step="1" aria-label="Próximo mês">›</button>
       </div>
-      <section class="card stat"><span>Total do mês</span><strong>${money(total)}</strong></section>
-      <section class="card"><h2>Por categoria</h2>
+      <section class="card"><h2>Resumo do mês</h2>
+        <table>
+          <tr><th scope="row">Entradas</th><td class="entrada">${money(t.entradas)}</td></tr>
+          <tr><th scope="row">Saídas</th><td>${money(t.saidas)}</td></tr>
+          <tr class="sub"><th scope="row">↳ Total gasto</th><td>${money(t.gasto)}</td></tr>
+          <tr class="balance"><th scope="row">Saldo</th><td class="${t.saldo < 0 ? 'negative' : 'entrada'}">${money(t.saldo)}</td></tr>
+        </table>
+        <div class="row"><button data-act="categories">O que conta como entrada e saída</button></div>
+      </section>
+      <section class="card"><h2>Gastos por categoria</h2>
         ${byCat.length ? byCat.map(([id, v]) => `
           <div class="hbar">
             <div><span>${esc(catName(id))}</span><span>${money(v)} · ${Math.round((v / total) * 100)}%</span></div>
             <div class="track"><i style="width:${(v / max) * 100}%"></i></div>
           </div>`).join('') : '<p class="empty">Nenhum gasto neste mês.</p>'}
       </section>
-      <section class="card"><h2>Últimos 6 meses</h2>
+      <section class="card"><h2>Gastos nos últimos 6 meses</h2>
         <div class="columns">${history.map((h) => `
           <button data-act="goto-month" data-month="${h.key}" class="${h.key === month ? 'on' : ''}" aria-label="${h.label}: ${money(h.total)}">
             <small>${h.total ? Math.round(h.total / 100).toLocaleString('pt-BR') : ''}</small>
@@ -144,7 +159,7 @@ const screens = {
       </section>
       <section class="card"><h2>Lançamentos</h2>
         <ul class="list">${items.map(expenseItem).join('')}</ul>
-        <div class="row"><button data-act="new-expense">Adicionar gasto</button><button data-act="categories">Categorias</button></div>
+        <div class="row"><button data-act="new-expense">Adicionar lançamento</button></div>
       </section>`;
   },
 
@@ -239,10 +254,10 @@ function form(title, fields, onSave, extra = '') {
 
 function expenseForm(e, heard) {
   const isSaved = state.expenses.some((x) => x.id === e.id);
-  form(isSaved ? 'Editar gasto' : 'Novo gasto', `
+  form(isSaved ? 'Editar lançamento' : 'Novo lançamento', `
     ${heard ? `<p class="heard">“${esc(heard)}”</p>` : ''}
     <label>Valor (R$)<input name="value" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${e.cents ? (e.cents / 100).toFixed(2) : ''}"></label>
-    <label>Categoria<select name="categoryId">${state.categories.map((c) => `<option value="${c.id}" ${c.id === e.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <label>Categoria<select name="categoryId">${Object.entries(KINDS).map(([kind, label]) => `<optgroup label="${label}">${state.categories.filter((c) => c.kind === kind).map((c) => `<option value="${c.id}" ${c.id === e.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <label>Descrição<input name="description" maxlength="200" value="${esc(e.description)}"></label>
     <label>Data<input name="date" type="date" required value="${e.date}"></label>`,
   (v) => {
@@ -250,7 +265,7 @@ function expenseForm(e, heard) {
     if (!(cents > 0)) return false;
     upsert('expenses', { id: e.id, cents, categoryId: v.categoryId, description: v.description.trim() || catName(v.categoryId), date: v.date });
     month = v.date.slice(0, 7);
-    toast('Gasto salvo.');
+    toast('Lançamento salvo.');
   },
   isSaved ? `<button class="danger" data-act="delete" data-list="expenses" data-id="${e.id}">Excluir</button>` : '');
 }
@@ -279,21 +294,31 @@ function eventForm(e, heard) {
     <button class="danger" data-act="delete" data-list="events" data-id="${e.id}">Excluir</button>` : '');
 }
 
+const kindOptions = (current) => Object.entries(KINDS).map(([v, label]) => `<option value="${v}" ${v === current ? 'selected' : ''}>${label}</option>`).join('');
+
 function categoriesSheet() {
-  openSheet(`<h2>Categorias</h2>
-    <ul class="chips">${state.categories.map((c) => `<li>${esc(c.name)}${c.id.startsWith('c-') ? `<button data-act="del-category" data-id="${c.id}" aria-label="Excluir ${esc(c.name)}">×</button>` : ''}</li>`).join('')}</ul>
-    <form><label>Nova categoria<input name="name" maxlength="40" required></label><button class="primary">Criar</button></form>`);
+  openSheet(`<h2>Entradas e saídas</h2>
+    <p class="note">Escolha como cada categoria conta. Saídas somam os gastos e as saídas que não são gasto.</p>
+    <ul class="kinds">${state.categories.map((c) => `<li>
+      <span>${esc(c.name)}</span>
+      <select data-kind="${c.id}" aria-label="Como conta: ${esc(c.name)}">${kindOptions(c.kind)}</select>
+      ${c.id.startsWith('c-') ? `<button data-act="del-category" data-id="${c.id}" aria-label="Excluir ${esc(c.name)}">×</button>` : ''}
+    </li>`).join('')}</ul>
+    <form><label>Nova categoria<input name="name" maxlength="40" required></label>
+      <label>Conta como<select name="kind">${kindOptions('gasto')}</select></label>
+      <button class="primary">Criar</button></form>`);
   $('form', sheet).addEventListener('submit', (ev) => {
     ev.preventDefault();
-    const name = new FormData(ev.target).get('name').trim();
+    const data = new FormData(ev.target);
+    const name = data.get('name').trim();
     if (!name) return;
-    createCategory(name);
+    createCategory(name, data.get('kind'));
     categoriesSheet();
   });
 }
 
-function createCategory(name) {
-  const { category, created } = addCategory(name);
+function createCategory(name, kind) {
+  const { category, created } = addCategory(name, kind);
   toast(created ? `Categoria “${category.name}” criada.` : `A categoria “${category.name}” já existe.`);
   render();
 }
@@ -301,6 +326,7 @@ function createCategory(name) {
 function settingsSheet() {
   openSheet(`<h2>Ajustes e backup</h2>
     <p class="note">Seus dados ficam apenas neste aparelho. Limpar os dados do navegador apaga tudo, então baixe um backup de vez em quando.</p>
+    <div class="row"><button data-act="categories">O que conta como entrada e saída</button></div>
     <div class="row"><button data-act="export">Baixar backup</button><label class="button">Restaurar<input type="file" id="import" accept="application/json,.json" hidden></label></div>
     ${notifyButton()}`);
   $('#import', sheet).addEventListener('change', async (ev) => {
@@ -510,8 +536,10 @@ const actions = {
     render();
   },
   'del-category': (el) => {
-    if (!confirm('Excluir a categoria? Os gastos dela vão para “Outros”.')) return;
-    for (const e of state.expenses) if (e.categoryId === el.dataset.id) e.categoryId = 'outros';
+    const removed = state.categories.find((c) => c.id === el.dataset.id);
+    const target = fallbackCategory(state.categories, removed);
+    if (!confirm(`Excluir a categoria? Os lançamentos dela vão para “${catName(target)}”.`)) return;
+    for (const e of state.expenses) if (e.categoryId === removed.id) e.categoryId = target;
     remove('categories', el.dataset.id);
     categoriesSheet();
     render();
@@ -537,6 +565,14 @@ const actions = {
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
   if (el) actions[el.dataset.act]?.(el);
+});
+
+sheet.addEventListener('change', (ev) => {
+  const category = state.categories.find((c) => c.id === ev.target.dataset.kind);
+  if (!category) return;
+  category.kind = ev.target.value;
+  save();
+  render();
 });
 
 view.addEventListener('change', (ev) => {

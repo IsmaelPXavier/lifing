@@ -11,7 +11,12 @@ export const DEFAULT_CATEGORIES = [
   { id: 'contas', name: 'Contas mensais', keywords: ['conta', 'contas', 'luz', 'água', 'internet', 'aluguel', 'condomínio', 'telefone', 'energia', 'gás'] },
   { id: 'dividas', name: 'Saldos devedores', keywords: ['saldo devedor', 'saldos devedores', 'dívida', 'empréstimo', 'fatura', 'cartão', 'parcela', 'financiamento'] },
   { id: 'outros', name: 'Outros', keywords: [] },
-];
+  { id: 'salario', name: 'Salário', kind: 'entrada', keywords: ['salário', 'holerite', 'ordenado'] },
+  { id: 'renda-extra', name: 'Renda extra', kind: 'entrada', keywords: ['freela', 'freelance', 'bico', 'comissão', 'venda', 'vendi'] },
+  { id: 'outras-entradas', name: 'Outras entradas', kind: 'entrada', keywords: ['reembolso', 'estorno'] },
+  { id: 'poupanca', name: 'Poupança e investimentos', kind: 'saida', keywords: ['poupança', 'investimento', 'investimentos', 'investi', 'guardei', 'apliquei'] },
+  { id: 'transferencias', name: 'Entre minhas contas', kind: 'ignorar', keywords: ['entre contas'] },
+].map((c) => ({ kind: 'gasto', ...c }));
 
 // Minúsculas e sem acentos, preservando o tamanho para os índices baterem com o original.
 export function fold(s) {
@@ -220,6 +225,8 @@ function dropPrefix(text, re) {
 }
 
 const SPENT = /\b(gastei|paguei|comprei|abasteci|torrei|gasto de|gastos? com|despesa)\b/;
+const RECEIVED = /\b(recebi|ganhei|vendi|entrou|caiu (?:o |meu |na conta )|me pagaram|depositaram)/;
+const SAVED = /\b(guardei|investi|apliquei)\b/;
 const AGENDA = /\b(agenda|agendar|agende|marcar|marca|marque|marquei|compromisso|lembr\w+|consulta|reuniao|aniversario|dentista|medico|exame|entrevista|encontro|vencimento|vence)\b/;
 
 export function parseCommand(raw, { now = new Date(), categories = DEFAULT_CATEGORIES } = {}) {
@@ -235,7 +242,10 @@ export function parseCommand(raw, { now = new Date(), categories = DEFAULT_CATEG
 
   if (/\b(comecar|comeca|iniciar|inicia|inicie|comece)\b.*\bleitura\b|\b(quero|vou) ler\b/.test(f)) return { type: 'reading' };
 
-  if (SPENT.test(f)) return expense(text, f, now, categories);
+  const only = (...kinds) => categories.filter((c) => kinds.includes(c.kind ?? 'gasto'));
+  if (SPENT.test(f)) return expense(text, f, now, only('gasto', 'saida', 'ignorar'));
+  if (RECEIVED.test(f)) return expense(text, f, now, only('entrada'), 'outras-entradas');
+  if (SAVED.test(f)) return expense(text, f, now, only('saida'), 'poupanca');
 
   const time = findTime(f);
   const date = findDate(f, now);
@@ -247,19 +257,19 @@ export function parseCommand(raw, { now = new Date(), categories = DEFAULT_CATEG
   return { type: 'unknown', text };
 }
 
-function expense(text, f, now, categories) {
+function expense(text, f, now, categories, fallback = 'outros') {
   const date = findDate(f, now, true);
   const amount = findAmount(date ? cut(f, [date.span]) : f);
   // cut() mantém os índices até o trecho removido; recalcula sobre o texto já sem a data.
   const noDate = date ? cut(text, [date.span]) : text;
   let desc = amount ? cut(noDate, [amount.span]) : noDate;
-  desc = dropPrefix(desc.trim(), /^(?:eu )?(?:gastei|paguei|comprei|torrei|gasto de|gastos? com|despesa(?: de)?)\b/);
-  const categoryId = matchCategory(text, categories) || 'outros';
+  desc = dropPrefix(desc.trim(), /^(?:eu )?(?:gastei|paguei|comprei|torrei|gasto de|gastos? com|despesa(?: de)?|recebi|ganhei|entrou|caiu|me pagaram|depositaram|guardei|investi|apliquei)\b/);
+  const categoryId = matchCategory(text, categories) || fallback;
   return {
     type: 'expense',
     cents: amount?.cents ?? null,
     categoryId,
-    description: tidy(desc) || categories.find((c) => c.id === categoryId)?.name || 'Gasto',
+    description: tidy(desc) || categories.find((c) => c.id === categoryId)?.name || 'Lançamento',
     date: isoDate(date?.date ?? now),
   };
 }

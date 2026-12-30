@@ -1,4 +1,5 @@
 import { DEFAULT_CATEGORIES, fold } from './parser.js';
+import { KINDS } from './money.js';
 
 const KEY = 'lifing:v1';
 
@@ -22,8 +23,14 @@ export function sanitize(data) {
   const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
   const categories = list(data.categories)
     .filter((c) => isId(c.id) && str(c.name))
-    .map((c) => ({ id: c.id, name: str(c.name), keywords: Array.isArray(c.keywords) ? c.keywords.map(str) : [] }));
-  for (const c of base.categories) if (!categories.some((x) => x.id === c.id)) categories.push(c);
+    .map((c) => ({
+      id: c.id,
+      name: str(c.name),
+      kind: Object.hasOwn(KINDS, c.kind) ? c.kind : base.categories.find((d) => d.id === c.id)?.kind ?? 'gasto',
+      keywords: Array.isArray(c.keywords) ? c.keywords.map(str) : [],
+    }));
+  // Acrescenta as categorias padrão que faltam, sem duplicar nomes criados pelo usuário.
+  for (const c of base.categories) if (!categories.some((x) => x.id === c.id || fold(x.name) === fold(c.name))) categories.push(c);
   const r = data.reading || {};
   return {
     categories,
@@ -73,11 +80,11 @@ export function reload() {
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-export function addCategory(name) {
+export function addCategory(name, kind = 'gasto') {
   const clean = name.trim().slice(0, 40);
   const existing = state.categories.find((c) => fold(c.name) === fold(clean));
   if (existing) return { category: existing, created: false };
-  const category = { id: `c-${uid()}`, name: clean, keywords: [] };
+  const category = { id: `c-${uid()}`, name: clean, kind, keywords: [] };
   state.categories.push(category);
   save();
   return { category, created: true };
