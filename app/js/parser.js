@@ -1,4 +1,5 @@
 // Interpretador dos comandos de voz em português. Sem DOM: testável no Node.
+import { hideOrdinals, parseSets, findDuration, isCardio, isStrength, moreSets } from './workout.js';
 
 export const DEFAULT_CATEGORIES = [
   { id: 'mercado', name: 'Mercado', keywords: ['mercado', 'supermercado', 'feira', 'padaria', 'açougue', 'hortifruti'] },
@@ -70,7 +71,7 @@ export function wordsToDigits(text) {
     // "um"/"uma" sozinhos costumam ser artigo ("um presente").
     const lone = i - start === 1 && (f[start] === 'um' || f[start] === 'uma');
     const next = f[i] || '';
-    if (lone && !/^(real|reais|conto|hora|da|e)$/.test(next) && !/^(as|daqui)$/.test(f[start - 1] || '')) {
+    if (lone && !/^(real|reais|conto|hora|da|e|serie|series|repeticao)$/.test(next) && !/^(as|daqui)$/.test(f[start - 1] || '')) {
       out.push(tokens[start]);
     } else {
       const punct = tokens[i - 1].match(/[.,!?]+$/)?.[0] || '';
@@ -247,6 +248,9 @@ export function parseCommand(raw, { now = new Date(), categories = DEFAULT_CATEG
   if (RECEIVED.test(f)) return expense(text, f, now, only('entrada'), 'outras-entradas');
   if (SAVED.test(f)) return expense(text, f, now, only('saida'), 'poupanca');
 
+  const workout = workoutCommand(text, f, now);
+  if (workout) return workout;
+
   const time = findTime(f);
   const date = findDate(f, now);
   const money = /r\$|\b(reais|real|contos?)\b/.test(f);
@@ -255,6 +259,39 @@ export function parseCommand(raw, { now = new Date(), categories = DEFAULT_CATEG
   if (money || (matchCategory(text, categories) && findAmount(f))) return expense(text, f, now, categories);
 
   return { type: 'unknown', text };
+}
+
+function workoutCommand(text, f, now) {
+  if (/r\$|\b(reais|real)\b/.test(f)) return null;
+  const hidden = hideOrdinals(f);
+  const date = findDate(hidden, now, true);
+  const day = isoDate(date?.date ?? now);
+  const blank = (s, spans) => spans.reduce((t, [a, b]) => t.slice(0, a) + ' '.repeat(b - a) + t.slice(b), s);
+  const body = date ? blank(hidden, [date.span]) : hidden;
+
+  const more = moreSets(body);
+  if (more) {
+    const { sets } = parseSets(blank(body, [[0, more[0].length]]));
+    return sets.length ? { type: 'set', sets, date: day } : null;
+  }
+  // "lembrar de caminhar 30 minutos amanhã" continua sendo compromisso.
+  // Horário marcado ("às 7h") também é compromisso, não duração.
+  if (AGENDA.test(f) || /\b(amanha|lembr\w+)\b|\b(as|a partir das) \d/.test(f)) return null;
+
+  const name = (spans, firstIndex) => {
+    const strip = (s) => tidy(dropPrefix(s.replace(/[|,;]+/g, ' ').replace(/\s+/g, ' ').trim(), /^(?:(?:eu )?(?:fiz|treinei|pratiquei|hoje)\b ?(?:(?:o|um) )?(?:exercicio )?(?:de )?)+/));
+    const all = date ? [date.span, ...spans] : spans;
+    return strip(cut(text.slice(0, firstIndex), all.filter(([, b]) => b <= firstIndex))) || strip(cut(text, all));
+  };
+
+  if (isCardio(body) && !isStrength(body)) {
+    const d = findDuration(body);
+    return { type: 'cardio', name: name([d.span], d.span[0]).replace(/^Cardio (?:de |na |no )/i, '').replace(/^./, (c) => c.toUpperCase()) || 'Cardio', minutes: d.minutes, date: day };
+  }
+  if (!isStrength(body)) return null;
+  const { sets, spans } = parseSets(body);
+  if (!sets.length) return null;
+  return { type: 'strength', name: name(spans, spans[0][0]), sets, date: day };
 }
 
 function expense(text, f, now, categories, fallback = 'outros') {

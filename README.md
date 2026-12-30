@@ -5,6 +5,7 @@ Dashboard pessoal controlado por voz, em português, feito para o celular (PWA).
 ## O que faz
 - **Gastos por voz:** “gastei 80 no mercado”, “paguei 120 de luz ontem”. Gráfico de pizza por categoria e gastos dos últimos 6 meses.
 - **Entradas e saídas:** “recebi 3.000 de salário”, “guardei 200 na poupança”. Tabela do mês e configuração do que conta em cada total.
+- **Treino:** “supino, primeira série 8 repetições com 20 quilos, segunda série 15 com 30”, “mais uma, 12 com 35”, “30 minutos de esteira”. Volume por dia e comparação semana a semana e mês a mês.
 - **Categorias novas:** “criar categoria pet”.
 - **Agenda por voz:** “consulta dia 10 às 15h”, “reunião sexta às 14h30”.
 - **Leitura:** “começar leitura”, timer de 30 minutos e lembrete diário.

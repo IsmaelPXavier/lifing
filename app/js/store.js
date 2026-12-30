@@ -6,6 +6,7 @@ const KEY = 'lifing:v1';
 const fresh = () => ({
   categories: structuredClone(DEFAULT_CATEGORIES),
   expenses: [],
+  workouts: [],
   events: [],
   reading: { goal: 30, remind: true, time: '21:00', lastReminder: null, log: {}, timer: null },
   leads: [1440, 60],
@@ -15,6 +16,8 @@ const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const isTime = (s) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 const isId = (s) => typeof s === 'string' && /^[\w-]+$/.test(s);
 const str = (s) => (typeof s === 'string' ? s.slice(0, 200) : '');
+
+const positive = (n) => (Number.isFinite(n) && n >= 0 ? n : null);
 
 // Valida dados lidos do aparelho ou de um backup importado.
 export function sanitize(data) {
@@ -37,6 +40,11 @@ export function sanitize(data) {
     expenses: list(data.expenses)
       .filter((e) => isId(e.id) && Number.isInteger(e.cents) && e.cents > 0 && isDate(e.date) && isId(e.categoryId))
       .map(({ id, cents, date, categoryId, description }) => ({ id, cents, date, categoryId, description: str(description) })),
+    workouts: list(data.workouts)
+      .filter((w) => isId(w.id) && isDate(w.date) && (w.type === 'cardio' ? w.minutes > 0 : w.type === 'strength' && Array.isArray(w.sets)))
+      .map((w) => (w.type === 'cardio'
+        ? { id: w.id, type: 'cardio', date: w.date, name: str(w.name), minutes: Math.round(Number(w.minutes)) || 1 }
+        : { id: w.id, type: 'strength', date: w.date, name: str(w.name), sets: list(w.sets).map((s) => ({ reps: positive(s.reps), kg: positive(s.kg) })) })),
     events: list(data.events)
       .filter((e) => isId(e.id) && isDate(e.date) && (e.time === null || isTime(e.time)))
       .map((e) => ({ id: e.id, title: str(e.title), date: e.date, time: e.time, fired: Array.isArray(e.fired) ? e.fired.filter(Number.isFinite) : [] })),

@@ -2,6 +2,7 @@ import { parseCommand, isoDate } from './parser.js';
 import { state, save, reload, replaceState, uid, upsert, remove, addCategory } from './store.js';
 import { eventDate, leadLabel, pastLeads, dueEvents, readingDue, streak, calendarLink, weekDays, monthWeeks, shiftDate } from './reminders.js';
 import { KINDS, kindOf, totals, fallbackCategory, slices } from './money.js';
+import { initTreino, treinoScreen, treinoActions, workoutCommand, setExercise } from './treino.js';
 import { listen, voiceSupported } from './voice.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -125,6 +126,8 @@ function pie(byCat, total) {
 }
 
 const screens = {
+  treino: treinoScreen,
+
   inicio() {
     const read = Math.floor(state.reading.log[today()] || 0);
     const goal = state.reading.goal;
@@ -132,7 +135,7 @@ const screens = {
     return `
       <section class="card hint">
         <p>Toque no microfone e diga, por exemplo:</p>
-        <ul><li>“Gastei 80 no mercado”</li><li>“Recebi 3.000 de salário”</li><li>“Consulta dia 10 às 15h”</li><li>“Criar categoria pet”</li></ul>
+        <ul><li>“Gastei 80 no mercado”</li><li>“Recebi 3.000 de salário”</li><li>“Consulta dia 10 às 15h”</li><li>“Supino, 4 séries de 10 com 40 quilos”</li><li>“Criar categoria pet”</li></ul>
       </section>
       <a class="card stat" href="#gastos"><span>Gastos do mês</span><strong>${money(sum(spent(today().slice(0, 7))))}</strong></a>
       <a class="card stat" href="#leitura"><span>Leitura de hoje</span><strong>${read} <em>de ${goal} min</em></strong>
@@ -270,11 +273,12 @@ function form(title, fields, onSave, extra = '') {
   openSheet(`<h2>${title}</h2><form>${fields}<button class="primary" type="submit">Salvar</button></form>${extra}`);
   $('form', sheet).addEventListener('submit', (ev) => {
     ev.preventDefault();
-    if (onSave(Object.fromEntries(new FormData(ev.target))) !== false) {
+    if (onSave(Object.fromEntries(new FormData(ev.target)), ev.target) !== false) {
       sheet.close();
       render();
     }
   });
+  return $('form', sheet);
 }
 
 function expenseForm(e, heard) {
@@ -380,6 +384,9 @@ function handleText(text) {
     expenseForm({ id: uid(), ...cmd }, text);
   } else if (cmd.type === 'event') {
     eventForm({ id: uid(), ...cmd }, text);
+  } else if (['strength', 'cardio', 'set'].includes(cmd.type)) {
+    location.hash = 'treino';
+    workoutCommand(cmd, text);
   } else if (cmd.type === 'reading') {
     sheet.close();
     location.hash = 'leitura';
@@ -531,6 +538,7 @@ function checkReminders() {
 // ---------- eventos de interface ----------
 
 const actions = {
+  ...treinoActions,
   listen: startListening,
   close: () => sheet.close(),
   settings: () => { menu.close(); settingsSheet(); },
@@ -603,6 +611,7 @@ sheet.addEventListener('change', (ev) => {
 
 view.addEventListener('change', (ev) => {
   const { set, lead } = ev.target.dataset;
+  if (set === 'exercise') return setExercise(ev.target.value);
   if (lead) {
     const l = Number(lead);
     state.leads = state.leads.filter((x) => x !== l);
@@ -622,6 +631,7 @@ view.addEventListener('change', (ev) => {
   render();
 });
 
+initTreino({ esc, day, longDay, form, render, toast });
 $('#mic').addEventListener('click', startListening);
 $('#burger').addEventListener('click', () => menu.showModal());
 // Fecha ao escolher uma tela ou tocar fora do painel.

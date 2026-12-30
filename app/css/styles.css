@@ -68,7 +68,7 @@ a { color: inherit; text-decoration: none; }
 .legend b { white-space: nowrap; }
 .legend em { width: 44px; text-align: right; font-style: normal; color: var(--ink-2); }
 .columns { display: flex; gap: 2px; align-items: stretch; height: 170px; }
-.columns button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 4px 0; min-width: 0; }
+.columns > * { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 4px 0; min-width: 0; }
 .columns span { flex: 1; width: 24px; display: flex; align-items: flex-end; border-bottom: 1px solid var(--line); }
 .columns i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--moss-600); }
 .columns .on i { background: var(--aurora); }
@@ -159,6 +159,24 @@ tr.balance th, tr.balance td { border: 0; font-weight: 700; font-size: 1.15rem; 
 .entrada { color: var(--aurora); }
 .negative { color: #ffb4a8; }
 .list b { white-space: nowrap; }
+/* sobrepõe o estilo de botão de dentro da folha */
+.pair { display: flex; gap: 16px; margin-bottom: 8px; }
+.pair > div { flex: 1; }
+.pair strong { font-size: 1.5rem; }
+.filter { margin-top: 12px; }
+.verdict { margin: 0 0 8px; }
+.verdict b { display: block; font-size: 1.25rem; }
+.verdict span { color: var(--ink-2); font-size: .9rem; }
+.compare, .sets { font-size: .9rem; }
+.compare th:first-child, .compare th[scope=row] { text-align: left; }
+.compare th, .compare td { text-align: right; padding: 8px 2px; }
+.compare tr:first-child th { color: var(--ink-2); font-size: .8rem; }
+.sets th, .sets td { padding: 4px 3px; text-align: center; font-weight: 400; }
+.sets thead th { color: var(--ink-2); font-size: .8rem; }
+.sets input { width: 100%; padding: 6px; text-align: center; }
+.sets .vol, .sets .total { white-space: nowrap; }
+.sets tfoot { font-weight: 700; }
+dialog form .sets button { width: 36px; min-height: 40px; margin: 0; padding: 0; }
 #toast {
   position: fixed; z-index: 3; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top)); max-width: 528px; margin: auto;
   padding: 12px 16px; border-radius: 14px; background: #146444; border: 1px solid var(--aurora);
