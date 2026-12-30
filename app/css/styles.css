@@ -187,6 +187,10 @@ textarea { display: block; width: 100%; margin-top: 4px; resize: vertical; }
 .folder .empty { margin: 0; }
 .folder.today { border-color: var(--aurora); }
 q { font-style: italic; white-space: pre-wrap; }
+#view.enter { animation: enter .28s ease-out; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+#menu[open] { animation: slide .22s ease-out; }
+@keyframes slide { from { transform: translateX(-100%); } }
 #toast {
   position: fixed; z-index: 3; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top)); max-width: 528px; margin: auto;
   padding: 12px 16px; border-radius: 14px; background: #146444; border: 1px solid var(--aurora);
