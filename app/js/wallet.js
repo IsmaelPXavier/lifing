@@ -1,5 +1,5 @@
 // Dinheiro físico e virtual (conta, Pix e cartões). Sem DOM.
-import { kindOf } from './money.js';
+import { kindOf, totals } from './money.js';
 
 export const METHODS = { dinheiro: 'Dinheiro', debito: 'Débito ou Pix', credito: 'Cartão de crédito' };
 // Trocas entre os saldos: não são gasto nem receita.
@@ -30,6 +30,15 @@ export function balances(wallet, movements, categories) {
     }
   }
   return b;
+}
+
+// Humor da fada: saldos (menos a fatura) ou, sem saldo inicial, o resultado do mês.
+export function moodOf(wallet, movements, categories, month) {
+  const b = balances(wallet, movements, categories);
+  const value = b
+    ? b.dinheiro + b.virtual - openBill(movements, categories)
+    : totals(movements.filter((m) => m.date.startsWith(month)), categories).saldo;
+  return value > 0 ? 'feliz' : value < 0 ? 'triste' : 'tranquila';
 }
 
 // Compras no crédito ainda não pagas.
