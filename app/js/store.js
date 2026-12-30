@@ -6,6 +6,7 @@ const KEY = 'lifing:v1';
 
 const fresh = () => ({
   categories: structuredClone(DEFAULT_CATEGORIES),
+  removed: [], // categorias padrão que o usuário excluiu
   expenses: [],
   workouts: [],
   groups: {},
@@ -22,6 +23,10 @@ const isTime = (s) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(
 const isId = (s) => typeof s === 'string' && /^[\w-]+$/.test(s);
 const str = (s) => (typeof s === 'string' ? s.slice(0, 200) : '');
 
+const icon = (s) => (typeof s === 'string' ? s.trim().slice(0, 16) : '');
+// Destino dos lançamentos de categorias excluídas e das trocas entre saldos.
+export const FIXED = ['outros', 'outras-entradas', 'poupanca', 'transferencias', ...MOVES];
+
 const positive = (n) => (Number.isFinite(n) && n >= 0 ? n : null);
 
 // Valida dados lidos do aparelho ou de um backup importado.
@@ -34,18 +39,22 @@ export function sanitize(data) {
     .map((c) => ({
       id: c.id,
       name: str(c.name),
+      icon: icon(c.icon) || (base.categories.find((d) => d.id === c.id)?.icon ?? '🏷️'),
+      ceiling: Number.isInteger(c.ceiling) && c.ceiling > 0 ? c.ceiling : null,
       kind: MOVES.includes(c.id) ? 'ignorar' : Object.hasOwn(KINDS, c.kind) ? c.kind : base.categories.find((d) => d.id === c.id)?.kind ?? 'gasto',
       // Palavras-chave das categorias padrão acompanham a versão do app.
       keywords: base.categories.find((d) => d.id === c.id)?.keywords ?? (Array.isArray(c.keywords) ? c.keywords.map(str) : []),
     }));
   // Acrescenta as categorias padrão que faltam, sem duplicar nomes criados pelo usuário.
-  for (const c of base.categories) if (!categories.some((x) => x.id === c.id || fold(x.name) === fold(c.name))) categories.push(c);
+  const removed = (Array.isArray(data.removed) ? data.removed : []).filter((id) => base.categories.some((c) => c.id === id) && !FIXED.includes(id));
+  for (const c of base.categories) if (!removed.includes(c.id) && !categories.some((x) => x.id === c.id || fold(x.name) === fold(c.name))) categories.push(c);
   const r = data.reading || {};
   return {
     categories,
+    removed,
     expenses: list(data.expenses)
       .filter((e) => isId(e.id) && Number.isInteger(e.cents) && e.cents > 0 && isDate(e.date) && isId(e.categoryId))
-      .map(({ id, cents, date, categoryId, description, method, at }) => ({ id, cents, date, categoryId, description: str(description), method: Object.hasOwn(METHODS, method) ? method : null, at: Number.isFinite(at) ? at : 0 })),
+      .map(({ id, cents, date, categoryId, description, method, at, icon: own }) => ({ ...(icon(own) && { icon: icon(own) }), id, cents, date, categoryId, description: str(description), method: Object.hasOwn(METHODS, method) ? method : null, at: Number.isFinite(at) ? at : 0 })),
     groups: Object.fromEntries(Object.entries(data.groups || {}).filter(([k, v]) => isDate(k) && str(v)).map(([k, v]) => [k, str(v)])),
     wallet: data.wallet && isDate(data.wallet.date) && Number.isInteger(data.wallet.dinheiro) && Number.isInteger(data.wallet.virtual)
       ? { dinheiro: data.wallet.dinheiro, virtual: data.wallet.virtual, date: data.wallet.date, at: Number(data.wallet.at) || 0 }
@@ -106,11 +115,11 @@ export function reload() {
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-export function addCategory(name, kind = 'gasto') {
+export function addCategory(name, kind = 'gasto', extra = {}) {
   const clean = name.trim().slice(0, 40);
   const existing = state.categories.find((c) => fold(c.name) === fold(clean));
   if (existing) return { category: existing, created: false };
-  const category = { id: `c-${uid()}`, name: clean, kind, keywords: [] };
+  const category = { id: `c-${uid()}`, name: clean, kind, keywords: [], icon: '🏷️', ceiling: null, ...extra };
   state.categories.push(category);
   save();
   return { category, created: true };

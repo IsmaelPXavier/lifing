@@ -3,24 +3,24 @@ import { hideOrdinals, parseSets, findDuration, isCardio, isStrength, moreSets }
 import { parsePages } from './reading.js';
 
 export const DEFAULT_CATEGORIES = [
-  { id: 'mercado', name: 'Mercado', keywords: ['mercado', 'supermercado', 'feira', 'padaria', 'açougue', 'hortifruti'] },
-  { id: 'alimentacao', name: 'Alimentação', keywords: ['almoço', 'jantar', 'lanche', 'restaurante', 'café', 'pizza', 'ifood'] },
-  { id: 'presentes', name: 'Presentes', keywords: ['presente', 'presentes', 'lembrancinha'] },
-  { id: 'saude', name: 'Saúde', keywords: ['saúde', 'farmácia', 'remédio', 'remédios', 'médico', 'consulta', 'exame', 'dentista'] },
-  { id: 'bem-estar', name: 'Bem-estar', keywords: ['bem-estar', 'bem estar', 'academia', 'massagem', 'salão', 'barbearia', 'terapia', 'yoga'] },
-  { id: 'lazer', name: 'Lazer', keywords: ['lazer', 'cinema', 'show', 'bar', 'passeio', 'viagem', 'jogo', 'streaming'] },
-  { id: 'combustivel', name: 'Combustível', keywords: ['combustível', 'gasolina', 'etanol', 'álcool', 'diesel', 'posto', 'abastecimento', 'abasteci'] },
-  { id: 'contas', name: 'Contas mensais', keywords: ['conta', 'contas', 'luz', 'água', 'internet', 'aluguel', 'condomínio', 'telefone', 'energia', 'gás'] },
-  { id: 'dividas', name: 'Saldos devedores', keywords: ['saldo devedor', 'saldos devedores', 'dívida', 'empréstimo', 'parcela', 'financiamento'] },
-  { id: 'outros', name: 'Outros', keywords: [] },
-  { id: 'salario', name: 'Salário', kind: 'entrada', keywords: ['salário', 'holerite', 'ordenado'] },
-  { id: 'renda-extra', name: 'Renda extra', kind: 'entrada', keywords: ['freela', 'freelance', 'bico', 'comissão', 'venda', 'vendi'] },
-  { id: 'outras-entradas', name: 'Outras entradas', kind: 'entrada', keywords: ['reembolso', 'estorno'] },
-  { id: 'poupanca', name: 'Poupança e investimentos', kind: 'saida', keywords: ['poupança', 'investimento', 'investimentos', 'investi', 'guardei', 'apliquei'] },
-  { id: 'transferencias', name: 'Entre minhas contas', kind: 'ignorar', keywords: ['entre contas'] },
-  { id: 'saque', name: 'Saque (virtual → dinheiro)', kind: 'ignorar', keywords: [] },
-  { id: 'deposito', name: 'Depósito (dinheiro → virtual)', kind: 'ignorar', keywords: [] },
-  { id: 'fatura', name: 'Pagamento da fatura', kind: 'ignorar', keywords: [] },
+  { id: 'mercado', icon: '🛒', name: 'Mercado', keywords: ['mercado', 'supermercado', 'feira', 'padaria', 'açougue', 'hortifruti'] },
+  { id: 'alimentacao', icon: '🍽️', name: 'Alimentação', keywords: ['almoço', 'jantar', 'lanche', 'restaurante', 'café', 'pizza', 'ifood'] },
+  { id: 'presentes', icon: '🎁', name: 'Presentes', keywords: ['presente', 'presentes', 'lembrancinha'] },
+  { id: 'saude', icon: '💊', name: 'Saúde', keywords: ['saúde', 'farmácia', 'remédio', 'remédios', 'médico', 'consulta', 'exame', 'dentista'] },
+  { id: 'bem-estar', icon: '🧘', name: 'Bem-estar', keywords: ['bem-estar', 'bem estar', 'academia', 'massagem', 'salão', 'barbearia', 'terapia', 'yoga'] },
+  { id: 'lazer', icon: '🍿', name: 'Lazer', keywords: ['lazer', 'cinema', 'show', 'bar', 'passeio', 'viagem', 'jogo', 'streaming'] },
+  { id: 'combustivel', icon: '⛽', name: 'Combustível', keywords: ['combustível', 'gasolina', 'etanol', 'álcool', 'diesel', 'posto', 'abastecimento', 'abasteci'] },
+  { id: 'contas', icon: '🧾', name: 'Contas mensais', keywords: ['conta', 'contas', 'luz', 'água', 'internet', 'aluguel', 'condomínio', 'telefone', 'energia', 'gás'] },
+  { id: 'dividas', icon: '💸', name: 'Saldos devedores', keywords: ['saldo devedor', 'saldos devedores', 'dívida', 'empréstimo', 'parcela', 'financiamento'] },
+  { id: 'outros', icon: '📦', name: 'Outros', keywords: [] },
+  { id: 'salario', icon: '💰', name: 'Salário', kind: 'entrada', keywords: ['salário', 'holerite', 'ordenado'] },
+  { id: 'renda-extra', icon: '🛠️', name: 'Renda extra', kind: 'entrada', keywords: ['freela', 'freelance', 'bico', 'comissão', 'venda', 'vendi'] },
+  { id: 'outras-entradas', icon: '➕', name: 'Outras entradas', kind: 'entrada', keywords: ['reembolso', 'estorno'] },
+  { id: 'poupanca', icon: '🐷', name: 'Poupança e investimentos', kind: 'saida', keywords: ['poupança', 'investimento', 'investimentos', 'investi', 'guardei', 'apliquei'] },
+  { id: 'transferencias', icon: '🔁', name: 'Entre minhas contas', kind: 'ignorar', keywords: ['entre contas'] },
+  { id: 'saque', icon: '🏧', name: 'Saque (virtual → dinheiro)', kind: 'ignorar', keywords: [] },
+  { id: 'deposito', icon: '🏦', name: 'Depósito (dinheiro → virtual)', kind: 'ignorar', keywords: [] },
+  { id: 'fatura', icon: '💳', name: 'Pagamento da fatura', kind: 'ignorar', keywords: [] },
 ].map((c) => ({ kind: 'gasto', ...c }));
 
 // Minúsculas e sem acentos, preservando o tamanho para os índices baterem com o original.
@@ -357,7 +357,8 @@ function expense(raw, rawFolded, now, categories, fallback = 'outros') {
     categoryId,
     description: tidy(desc) || categories.find((c) => c.id === categoryId)?.name || 'Lançamento',
     date: isoDate(date?.date ?? now),
-    method: pay?.method ?? null,
+    // Entrada sem forma dita cai no banco (Pix); “em dinheiro” continua valendo.
+    method: pay ? pay.method : categories.find((c) => c.id === categoryId)?.kind === 'entrada' ? 'debito' : null,
   };
 }
 

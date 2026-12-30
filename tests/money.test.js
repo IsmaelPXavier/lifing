@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCommand, DEFAULT_CATEGORIES as cats } from '../app/js/parser.js';
-import { balances, openBill, moodOf } from '../app/js/wallet.js';
+import { balances, openBill, moodOf, flow } from '../app/js/wallet.js';
 import { muscleOf, dayGroup } from '../app/js/workout.js';
 import { pagesRead } from '../app/js/reading.js';
 
@@ -70,4 +70,16 @@ test('humor do mascote', () => {
   assert.equal(mood(wallet, [mv('mercado', 2000)]), 'triste');
   assert.equal(mood(wallet, [mv('mercado', 2000, 'credito')]), 'triste');
   assert.equal(mood(wallet, [mv('mercado', 1000)]), 'tranquila');
+});
+
+test('entrada falada vai para o banco, salvo se disser dinheiro', () => {
+  assert.equal(p('recebi 3000 de salário').method, 'debito');
+  assert.equal(p('recebi 50 em dinheiro').method, 'dinheiro');
+  assert.equal(p('gastei 80 no mercado').method, null);
+});
+
+test('resultado do mês em dinheiro e no banco', () => {
+  const mv = (categoryId, cents, method) => ({ categoryId, cents, method, date: '2026-11-10', at: 0 });
+  const b = flow([mv('salario', 100000, 'debito'), mv('mercado', 3000, 'dinheiro'), mv('lazer', 5000, 'credito'), mv('saque', 10000, null)], cats);
+  assert.deepEqual([b.dinheiro, b.virtual], [7000, 90000]);
 });
