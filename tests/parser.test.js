@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCommand, wordsToDigits, DEFAULT_CATEGORIES } from '../app/js/parser.js';
-import { dueEvents, pastLeads, readingDue, streak, calendarLink } from '../app/js/reminders.js';
+import { dueEvents, pastLeads, readingDue, streak, calendarLink, weekDays, monthWeeks, shiftDate } from '../app/js/reminders.js';
 
 const now = new Date(2026, 11, 30, 10, 0); // quarta, 30/12/2026
 const p = (text, categories) => parseCommand(text, { now, categories });
@@ -83,4 +83,15 @@ test('link da Google Agenda', () => {
   assert.equal(url.searchParams.get('dates'), '20270110T150000/20270110T160000');
   const allDay = new URL(calendarLink({ title: 'x', date: '2026-12-31', time: null }));
   assert.equal(allDay.searchParams.get('dates'), '20261231/20270101');
+});
+
+test('semana e mês da agenda', () => {
+  assert.deepEqual(weekDays('2026-12-30').filter((_, i) => i === 0 || i === 6), ['2026-12-27', '2027-01-02']);
+  const weeks = monthWeeks('2026-12-15');
+  assert.equal(weeks.length, 5);
+  assert.equal(weeks[0][0], '2026-11-29');
+  assert.equal(weeks[4][6], '2027-01-02');
+  assert.equal(monthWeeks('2026-02-01').length, 4);
+  assert.equal(shiftDate('2026-12-30', 'semana', 1), '2027-01-06');
+  assert.equal(shiftDate('2027-01-31', 'mes', 1), '2027-02-01');
 });

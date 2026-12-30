@@ -48,6 +48,37 @@ export function streak(log, goal, now = new Date()) {
   return n;
 }
 
+// Os 7 dias (domingo a sábado) da semana que contém a data.
+export function weekDays(iso) {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() - d.getDay());
+  return Array.from({ length: 7 }, () => {
+    const day = isoDate(d);
+    d.setDate(d.getDate() + 1);
+    return day;
+  });
+}
+
+// Semanas completas que cobrem o mês da data.
+export function monthWeeks(iso) {
+  const month = iso.slice(0, 7);
+  const weeks = [weekDays(`${month}-01`)];
+  for (;;) {
+    const next = new Date(`${weeks.at(-1)[6]}T12:00:00`);
+    next.setDate(next.getDate() + 1);
+    if (isoDate(next).slice(0, 7) !== month) return weeks;
+    weeks.push(weekDays(isoDate(next)));
+  }
+}
+
+// Avança ou volta uma semana ou um mês.
+export function shiftDate(iso, mode, step) {
+  const d = new Date(`${iso}T12:00:00`);
+  if (mode === 'mes') d.setMonth(d.getMonth() + step, 1);
+  else d.setDate(d.getDate() + 7 * step);
+  return isoDate(d);
+}
+
 // Link que abre a Google Agenda com o evento preenchido (o usuário só toca em Salvar).
 export function calendarLink({ title, date, time, minutes = 60, daily = false }) {
   const stamp = (d, withTime) => {

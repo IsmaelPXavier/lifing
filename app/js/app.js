@@ -1,11 +1,12 @@
 import { parseCommand, isoDate } from './parser.js';
 import { state, save, reload, replaceState, uid, upsert, remove, addCategory } from './store.js';
-import { eventDate, leadLabel, pastLeads, dueEvents, readingDue, streak, calendarLink } from './reminders.js';
+import { eventDate, leadLabel, pastLeads, dueEvents, readingDue, streak, calendarLink, weekDays, monthWeeks, shiftDate } from './reminders.js';
 import { listen, voiceSupported } from './voice.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $('#view');
 const sheet = $('#sheet');
+const menu = $('#menu');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const catName = (id) => state.categories.find((c) => c.id === id)?.name || 'Outros';
@@ -16,6 +17,8 @@ const day = (iso, opts) => {
 const today = () => isoDate(new Date());
 
 let month = today().slice(0, 7);
+let agendaMode = 'semana';
+let selected = today(); // dia em foco na tela de compromissos
 let cancelListen = null;
 
 function toast(msg) {
@@ -35,6 +38,42 @@ const upcoming = () => {
   start.setHours(0, 0, 0, 0);
   return state.events.filter((e) => eventDate(e) >= start).sort((a, b) => eventDate(a) - eventDate(b));
 };
+
+const eventsOn = (iso) => state.events.filter((e) => e.date === iso).sort((a, b) => eventDate(a) - eventDate(b));
+// Item dentro de um dia: a data já está no título, então mostra só o horário.
+const dayItem = (e) => `
+  <li><button data-act="edit-event" data-id="${e.id}">
+    <span class="date">${e.time || 'dia todo'}</span>
+    <span class="grow">${esc(e.title)}</span>
+  </button></li>`;
+const longDay = (iso) => day(iso, { weekday: 'long', day: 'numeric', month: 'long' });
+
+function weekView() {
+  return `<div class="week">${weekDays(selected).map((iso) => {
+    const items = eventsOn(iso);
+    return `
+      <div class="weekday ${iso === today() ? 'today' : ''}">
+        <h3>${longDay(iso)}</h3>
+        ${items.length ? `<ul class="list">${items.map(dayItem).join('')}</ul>` : '<p class="empty">Livre</p>'}
+      </div>`;
+  }).join('')}</div>`;
+}
+
+function monthView() {
+  const items = eventsOn(selected);
+  return `
+    <div class="calendar">
+      ${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d) => `<span aria-hidden="true">${d}</span>`).join('')}
+      ${monthWeeks(selected).flat().map((iso) => {
+        if (iso.slice(0, 7) !== selected.slice(0, 7)) return '<span></span>';
+        const n = eventsOn(iso).length;
+        return `<button data-act="pick-day" data-day="${iso}" class="${iso === today() ? 'today' : ''}" aria-pressed="${iso === selected}"
+          aria-label="${longDay(iso)}${n ? `, ${n} compromisso${n > 1 ? 's' : ''}` : ''}">${Number(iso.slice(8))}<i>${'•'.repeat(Math.min(n, 3))}</i></button>`;
+      }).join('')}
+    </div>
+    <h3>${longDay(selected)}</h3>
+    ${items.length ? `<ul class="list">${items.map(dayItem).join('')}</ul>` : '<p class="empty">Nada marcado neste dia.</p>'}`;
+}
 
 const eventItem = (e) => `
   <li><button data-act="edit-event" data-id="${e.id}">
@@ -65,7 +104,7 @@ const screens = {
       <section class="card"><h2>Próximos compromissos</h2>
         ${next.length ? `<ul class="list">${next.map(eventItem).join('')}</ul>` : '<p class="empty">Nada marcado.</p>'}
       </section>
-      <button class="link" data-act="settings">Ajustes e backup</button>`;
+      `;
   },
 
   gastos() {
@@ -133,14 +172,22 @@ const screens = {
   },
 
   agenda() {
-    const next = upcoming();
-    const past = state.events.filter((e) => !next.includes(e)).sort((a, b) => eventDate(b) - eventDate(a)).slice(0, 10);
+    const week = weekDays(selected);
+    const title = agendaMode === 'mes' ? day(selected, { month: 'long', year: 'numeric' }) : `${day(week[0])} – ${day(week[6])}`;
     return `
-      <section class="card"><h2>Próximos</h2>
-        ${next.length ? `<ul class="list">${next.map(eventItem).join('')}</ul>` : '<p class="empty">Nada marcado. Diga “consulta dia 10 às 15h”.</p>'}
-        <div class="row"><button data-act="new-event">Adicionar compromisso</button></div>
+      <div class="tabs">
+        <button data-act="agenda-mode" data-mode="semana" aria-pressed="${agendaMode === 'semana'}">Semana</button>
+        <button data-act="agenda-mode" data-mode="mes" aria-pressed="${agendaMode === 'mes'}">Mês</button>
+      </div>
+      <div class="month">
+        <button data-act="agenda-step" data-step="-1" aria-label="Anterior">‹</button>
+        <h2>${title}</h2>
+        <button data-act="agenda-step" data-step="1" aria-label="Próximo">›</button>
+      </div>
+      <section class="card">
+        ${agendaMode === 'mes' ? monthView() : weekView()}
+        <div class="row"><button data-act="new-event">Adicionar compromisso</button><button data-act="agenda-today">Hoje</button></div>
       </section>
-      ${past.length ? `<section class="card muted"><h2>Anteriores</h2><ul class="list">${past.map(eventItem).join('')}</ul></section>` : ''}
       <section class="card"><h2>Avisar com antecedência</h2>
         ${[2880, 1440, 180, 60, 15].map((l) => `<label class="check"><input type="checkbox" data-lead="${l}" ${state.leads.includes(l) ? 'checked' : ''}> ${leadLabel(l)}</label>`).join('')}
         <p class="note">Esses avisos dependem do Lifing estar aberto (ou em segundo plano recente). Em compromissos importantes, toque nele e use “Salvar na Google Agenda”.</p>
@@ -157,7 +204,7 @@ function notifyButton() {
 }
 
 function render() {
-  const route = location.hash.slice(1) in screens ? location.hash.slice(1) : 'inicio';
+  const route = Object.hasOwn(screens, location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
   view.innerHTML = screens[route]();
   for (const a of document.querySelectorAll('nav a')) a.toggleAttribute('aria-current', a.hash === `#${route}`);
   $('#today').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -220,6 +267,7 @@ function eventForm(e, heard) {
     const moved = !saved || saved.date !== item.date || saved.time !== item.time;
     item.fired = moved ? pastLeads(item, state.leads) : saved.fired;
     upsert('events', item);
+    selected = item.date;
     askNotifications();
     // Oferece o alarme garantido logo após salvar.
     setTimeout(() => openSheet(`<h2>Salvo ✓</h2>
@@ -434,7 +482,7 @@ function checkReminders() {
 const actions = {
   listen: startListening,
   close: () => sheet.close(),
-  settings: settingsSheet,
+  settings: () => { menu.close(); settingsSheet(); },
   categories: categoriesSheet,
   notify: () => Notification.requestPermission().then(() => { sheet.close(); render(); }),
   month: (el) => {
@@ -445,7 +493,15 @@ const actions = {
   'goto-month': (el) => { month = el.dataset.month; render(); },
   'new-expense': () => expenseForm({ id: uid(), categoryId: 'outros', description: '', date: today() }),
   'edit-expense': (el) => expenseForm(state.expenses.find((e) => e.id === el.dataset.id)),
-  'new-event': () => eventForm({ id: uid(), title: '', date: today(), time: null }),
+  'new-event': () => eventForm({ id: uid(), title: '', date: agendaMode === 'mes' ? selected : today(), time: null }),
+  'agenda-mode': (el) => { agendaMode = el.dataset.mode; render(); },
+  'agenda-step': (el) => {
+    selected = shiftDate(selected, agendaMode, Number(el.dataset.step));
+    if (agendaMode === 'mes' && selected.slice(0, 7) === today().slice(0, 7)) selected = today();
+    render();
+  },
+  'agenda-today': () => { selected = today(); render(); },
+  'pick-day': (el) => { selected = el.dataset.day; render(); },
   'edit-event': (el) => eventForm(state.events.find((e) => e.id === el.dataset.id)),
   delete: (el) => {
     if (!confirm('Excluir?')) return;
@@ -505,6 +561,11 @@ view.addEventListener('change', (ev) => {
 });
 
 $('#mic').addEventListener('click', startListening);
+$('#burger').addEventListener('click', () => menu.showModal());
+// Fecha ao escolher uma tela ou tocar fora do painel.
+menu.addEventListener('click', (ev) => {
+  if (ev.target === menu || ev.target.closest('a')) menu.close();
+});
 window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 window.addEventListener('storage', () => { reload(); render(); });
 document.addEventListener('visibilitychange', () => {
