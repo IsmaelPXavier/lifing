@@ -5,7 +5,7 @@ import { KINDS, kindOf, totals, fallbackCategory, slices } from './money.js';
 import { initTreino, treinoScreen, treinoActions, workoutCommand, setExercise, setGroup, showWorkoutDay } from './treino.js';
 import { initLeitura, diaryCards, leituraActions, pagesForm, startHighlight } from './leitura.js';
 import { METHODS, MOVES, needsMethod, balances, openBill, moodOf } from './wallet.js';
-import { updateMascot, walkMascot } from './mascote.js';
+import { updateMascot, walkMascot, animateMascot, explainMascot } from './mascote.js';
 import { listen, voiceSupported } from './voice.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -731,6 +731,10 @@ initLeitura({
   resume: () => startTimer(),
 });
 $('#mic').addEventListener('click', startListening);
+animateMascot(pet);
+pet.addEventListener('click', () => explainMascot(pet, $('#bubble')));
+// Ao rolar a página ele encolhe, para não cobrir o conteúdo.
+window.addEventListener('scroll', () => pet.classList.toggle('mini', scrollY > 40), { passive: true });
 $('#burger').addEventListener('click', () => menu.showModal());
 // Fecha ao escolher uma tela ou tocar fora do painel.
 menu.addEventListener('click', (ev) => {
@@ -743,6 +747,7 @@ window.addEventListener('hashchange', () => {
   view.classList.remove('enter');
   void view.offsetWidth; // reinicia a animação em trocas seguidas
   view.classList.add('enter');
+  pet.classList.remove('mini');
   walkMascot(pet);
 });
 window.addEventListener('storage', () => { reload(); render(); });

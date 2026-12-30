@@ -189,13 +189,23 @@ textarea { display: block; width: 100%; margin-top: 4px; resize: vertical; }
 q { font-style: italic; white-space: pre-wrap; }
 #view.enter { animation: enter .6s cubic-bezier(.22, .7, .3, 1); }
 @keyframes enter { from { opacity: 0; transform: translateY(14px); } }
-header > div:not(#pet) { min-width: 0; }
-header { padding-right: 66px; }
-#pet { position: fixed; z-index: 2; top: calc(10px + env(safe-area-inset-top)); right: max(10px, calc(50% - 280px)); width: 58px; pointer-events: none; }
-#pet img { display: block; width: 100%; image-rendering: pixelated; animation: bob 2.8s ease-in-out infinite; }
-#pet[data-mood=feliz] img { animation-duration: 1.4s; }
-#pet[data-mood=triste] img { animation-duration: 4.5s; }
-@keyframes bob { 50% { transform: translateY(-4px); } }
+header > div:first-of-type { min-width: 0; }
+header { padding-right: 84px; min-height: 100px; }
+/* Margens iguais no topo e na lateral, para ficar centralizado no canto. */
+#pet {
+  position: fixed; z-index: 2; top: calc(12px + env(safe-area-inset-top)); right: max(12px, calc(50% - 280px));
+  width: 80px; height: 80px; min-height: 0; padding: 0; border: 0; background: none; transition: width .2s, height .2s;
+}
+#pet img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+#pet.mini { width: 50px; height: 50px; }
+#pet[data-mood=feliz] img { animation: jump .8s ease-in-out infinite; }
+@keyframes jump { 40% { transform: translateY(-9px); } 70% { transform: translateY(0) scaleY(.94); } }
+#pet[data-mood=tranquila] img { animation: breathe 2.4s ease-in-out infinite; transform-origin: bottom; }
+@keyframes breathe { 50% { transform: scale(1.03, .97); } }
+#bubble {
+  position: fixed; z-index: 3; top: calc(98px + env(safe-area-inset-top)); right: max(12px, calc(50% - 280px)); max-width: 220px;
+  padding: 10px 14px; border-radius: 16px 4px 16px 16px; background: var(--ink); color: #04201a; font-size: .9rem; font-weight: 600;
+}
 #toast {
   position: fixed; z-index: 3; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top)); max-width: 528px; margin: auto;
   padding: 12px 16px; border-radius: 14px; background: #146444; border: 1px solid var(--aurora);
