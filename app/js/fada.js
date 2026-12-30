@@ -58,12 +58,21 @@ const LABELS = { feliz: 'Fada feliz: saldo positivo', tranquila: 'Fada tranquila
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Só redesenha quando o humor muda, para não reiniciar as animações.
-export function updateFada(el, mood, visible) {
+export function updateFada(el, mood, visible, image) {
   el.hidden = !visible;
-  if (el.dataset.mood === mood) return;
+  const key = `${mood}:${image?.length ?? 0}:${image?.slice(-24) ?? ''}`;
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
   el.dataset.mood = mood;
-  el.setAttribute('aria-label', LABELS[mood]);
-  el.innerHTML = fadaSvg(mood);
+  el.setAttribute('aria-label', image ? LABELS[mood].replace('Fada', 'Mascote') : LABELS[mood]);
+  if (!image) {
+    el.innerHTML = fadaSvg(mood);
+    return;
+  }
+  const img = document.createElement('img');
+  img.alt = '';
+  img.src = image;
+  el.replaceChildren(img);
 }
 
 // Na troca de tela ela atravessa voando até o cantinho, deixando um rastro de brilho.

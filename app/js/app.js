@@ -6,6 +6,7 @@ import { initTreino, treinoScreen, treinoActions, workoutCommand, setExercise, s
 import { initLeitura, diaryCards, leituraActions, pagesForm, startHighlight } from './leitura.js';
 import { METHODS, MOVES, needsMethod, balances, openBill, moodOf } from './wallet.js';
 import { updateFada, flyFada } from './fada.js';
+import { mascotImage, saveMascot, clearMascot } from './mascote.js';
 import { listen, voiceSupported } from './voice.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -296,7 +297,7 @@ function render() {
   for (const a of document.querySelectorAll('nav a')) a.toggleAttribute('aria-current', a.hash === `#${route}`);
   $('#today').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   drawTimer();
-  updateFada(fada, moodOf(state.wallet, state.expenses, state.categories, today().slice(0, 7)), state.fada);
+  updateFada(fada, moodOf(state.wallet, state.expenses, state.categories, today().slice(0, 7)), state.fada, mascotImage());
 }
 
 // ---------- folhas (formulários) ----------
@@ -412,7 +413,9 @@ function createCategory(name, kind) {
 function settingsSheet() {
   openSheet(`<h2>Ajustes e backup</h2>
     <p class="note">Seus dados ficam apenas neste aparelho. Limpar os dados do navegador apaga tudo, então baixe um backup de vez em quando.</p>
-    <label class="check"><input type="checkbox" id="show-fada" ${state.fada ? 'checked' : ''}> Mostrar a fada</label>
+    <label class="check"><input type="checkbox" id="show-fada" ${state.fada ? 'checked' : ''}> Mostrar o mascote</label>
+    <div class="row"><label class="button">Escolher imagem do mascote<input type="file" id="mascot" accept="image/*" hidden></label>${mascotImage() ? '<button data-act="mascot-reset">Voltar para a fada</button>' : ''}</div>
+    <p class="note">A imagem é cortada em um quadrado pelo centro. Ela fica só neste aparelho e não entra no backup.</p>
     <div class="row"><button data-act="categories">O que conta como entrada e saída</button></div>
     <div class="row"><button data-act="export">Baixar backup</button><label class="button">Restaurar<input type="file" id="import" accept="application/json,.json" hidden></label></div>
     ${notifyButton()}`);
@@ -420,6 +423,20 @@ function settingsSheet() {
     state.fada = ev.target.checked;
     save();
     render();
+  });
+  $('#mascot', sheet).addEventListener('change', async (ev) => {
+    const file = ev.target.files[0];
+    if (!file) return;
+    try {
+      await saveMascot(file);
+      state.fada = true;
+      save();
+      sheet.close();
+      render();
+      toast('Mascote trocado.');
+    } catch {
+      toast('Não consegui usar essa imagem.');
+    }
   });
   $('#import', sheet).addEventListener('change', async (ev) => {
     try {
@@ -617,6 +634,7 @@ function checkReminders() {
 const actions = {
   ...treinoActions,
   ...leituraActions,
+  'mascot-reset': () => { clearMascot(); sheet.close(); render(); toast('A fada voltou.'); },
   'intro-ok': () => { state.introSeen = true; save(); render(); },
   wallet: walletForm,
   move: (el) => expenseForm({ id: uid(), categoryId: el.dataset.move, description: el.dataset.move === 'saque' ? 'Saque' : 'Depósito', date: today() }),

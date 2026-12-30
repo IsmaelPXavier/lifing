@@ -197,6 +197,9 @@ header > div:not(#fada) { min-width: 0; }
 #fada[data-mood=feliz] .f-wing { animation-duration: .55s; }
 #fada[data-mood=triste] svg { animation-duration: 4.5s; }
 #fada[data-mood=triste] .f-wing { animation-duration: 2.6s; }
+#fada img { display: block; width: 68px; height: 68px; border-radius: 50%; object-fit: cover; animation: bob 2.8s ease-in-out infinite; box-shadow: 0 0 10px 1px rgba(46, 230, 214, .45); }
+#fada[data-mood=feliz] img { animation-duration: 1.8s; box-shadow: 0 0 18px 5px var(--aurora); }
+#fada[data-mood=triste] img { animation-duration: 4.5s; box-shadow: none; filter: grayscale(.85) brightness(.65); rotate: 10deg; }
 @keyframes bob { 50% { transform: translateY(-5px); } }
 @keyframes flap { 50% { transform: scaleX(.72); } }
 .spark {
