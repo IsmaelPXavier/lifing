@@ -8,7 +8,9 @@ Dashboard pessoal controlado por voz, em português, feito para o celular (PWA).
 - **Treino:** “supino, primeira série 8 repetições com 20 quilos, segunda série 15 com 30”, “mais uma, 12 com 35”, “30 minutos de esteira”. Volume por dia e comparação semana a semana e mês a mês.
 - **Categorias novas:** “criar categoria pet”.
 - **Agenda por voz:** “consulta dia 10 às 15h”, “reunião sexta às 14h30”.
-- **Leitura:** “começar leitura”, timer de 30 minutos e lembrete diário.
+- **Leitura:** “começar leitura”, timer de 30 minutos, lembrete diário, “li Dom Casmurro da página 10 à 25” e grifos com página (o timer pausa enquanto você anota).
+- **Dinheiro e cartão:** “gastei 80 no mercado no cartão de débito”, “saquei 200”, “depositei 100”, “paguei a fatura”. Saldos em dinheiro e virtual.
+- **Treino por dia:** a semana em blocos (“Segunda · Peito”); “hoje é treino de costas” troca o grupo.
 
 Todo comando mostra o que foi entendido antes de salvar.
 

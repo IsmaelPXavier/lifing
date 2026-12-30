@@ -2,7 +2,9 @@ import { parseCommand, isoDate } from './parser.js';
 import { state, save, reload, replaceState, uid, upsert, remove, addCategory } from './store.js';
 import { eventDate, leadLabel, pastLeads, dueEvents, readingDue, streak, calendarLink, weekDays, monthWeeks, shiftDate } from './reminders.js';
 import { KINDS, kindOf, totals, fallbackCategory, slices } from './money.js';
-import { initTreino, treinoScreen, treinoActions, workoutCommand, setExercise } from './treino.js';
+import { initTreino, treinoScreen, treinoActions, workoutCommand, setExercise, setGroup, showWorkoutDay } from './treino.js';
+import { initLeitura, diaryCards, leituraActions, pagesForm, startHighlight } from './leitura.js';
+import { METHODS, MOVES, needsMethod, balances, openBill } from './wallet.js';
 import { listen, voiceSupported } from './voice.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -91,7 +93,7 @@ const expenseItem = (e) => {
   return `
   <li><button data-act="edit-expense" data-id="${e.id}">
     <span class="date">${day(e.date)}</span>
-    <span class="grow">${esc(e.description)}<small>${esc(catName(e.categoryId))}${kind === 'ignorar' ? ' · não conta' : ''}</small></span>
+    <span class="grow">${esc(e.description)}<small>${esc(catName(e.categoryId))}${e.method ? ` · ${METHODS[e.method]}` : ''}${kind === 'ignorar' ? ' · não conta' : ''}</small></span>
     <b class="${kind}">${sign}${money(e.cents)}</b>
   </button></li>`;
 };
@@ -164,12 +166,14 @@ const screens = {
         <h2>${day(`${month}-15`, { month: 'long', year: 'numeric' })}</h2>
         <button data-act="month" data-step="1" aria-label="Próximo mês">›</button>
       </div>
+      ${introCard()}
+      ${walletCard()}
       <section class="card"><h2>Resumo do mês</h2>
         <table>
           <tr><th scope="row">Entradas</th><td class="entrada">${money(t.entradas)}</td></tr>
           <tr><th scope="row">Saídas</th><td>${money(t.saidas)}</td></tr>
           <tr class="sub"><th scope="row">↳ Total gasto</th><td>${money(t.gasto)}</td></tr>
-          <tr class="balance"><th scope="row">Saldo</th><td class="${t.saldo < 0 ? 'negative' : 'entrada'}">${money(t.saldo)}</td></tr>
+          <tr class="balance"><th scope="row">Resultado do mês</th><td class="${t.saldo < 0 ? 'negative' : 'entrada'}">${money(t.saldo)}</td></tr>
         </table>
         <div class="row"><button data-act="categories">O que conta como entrada e saída</button></div>
       </section>
@@ -201,10 +205,12 @@ const screens = {
         <div class="ring" id="ring"><div><strong id="clock"></strong><span>${running ? 'lendo…' : t ? 'pausado' : 'pronto para ler'}</span></div></div>
         <div class="row">
           <button class="primary" data-act="${running ? 'pause' : 'start'}">${running ? 'Pausar' : t ? 'Continuar' : 'Começar leitura'}</button>
+          <button data-act="highlight">✏️ Grifar</button>
           ${t ? '<button data-act="stop">Encerrar</button>' : ''}
         </div>
         <p>Hoje: <b>${Math.floor(r.log[today()] || 0)} min</b> · Sequência: <b>${days} dia${days === 1 ? '' : 's'}</b></p>
       </section>
+      ${diaryCards()}
       <section class="card"><h2>Lembrete diário</h2>
         <label class="check"><input type="checkbox" data-set="remind" ${r.remind ? 'checked' : ''}> Lembrar de parar e ler</label>
         <label>Horário<input type="time" data-set="time" value="${r.time}"></label>
@@ -244,6 +250,42 @@ function notifyButton() {
   if (Notification.permission === 'granted') return '<p class="note">✓ Notificações permitidas.</p>';
   if (Notification.permission === 'denied') return '<p class="note">Notificações bloqueadas. Libere nas configurações do site no navegador.</p>';
   return '<button class="primary" data-act="notify">Permitir notificações</button>';
+}
+
+function walletCard() {
+  const b = balances(state.wallet, state.expenses, state.categories);
+  const bill = openBill(state.expenses, state.categories);
+  return `<section class="card"><h2>Saldos</h2>
+    ${b ? `<table>
+      <tr><th scope="row">💵 Dinheiro</th><td class="${b.dinheiro < 0 ? 'negative' : ''}">${money(b.dinheiro)}</td></tr>
+      <tr><th scope="row">💳 Virtual (conta e Pix)</th><td class="${b.virtual < 0 ? 'negative' : ''}">${money(b.virtual)}</td></tr>
+      <tr class="sub"><th scope="row">Fatura do cartão em aberto</th><td>${money(bill)}</td></tr>
+    </table>${b.semForma ? `<p class="note">${b.semForma} lançamento(s) sem forma de pagamento ficaram fora dos saldos.</p>` : ''}`
+    : '<p class="empty">Informe quanto você tem hoje para acompanhar os saldos.</p>'}
+    <div class="row"><button data-act="wallet">${b ? 'Ajustar saldos' : 'Informar saldo inicial'}</button><button data-act="move" data-move="saque">Saquei</button><button data-act="move" data-move="deposito">Depositei</button></div>
+  </section>`;
+}
+
+const introCard = () => (state.introSeen || state.expenses.length ? '' : `
+  <section class="card intro"><h2>Como usar</h2>
+    <p>Toque no microfone e fale, dizendo se foi no cartão ou em dinheiro:</p>
+    <ul><li>“Gastei 80 no mercado no cartão de débito”</li><li>“Recebi 3.000 de salário no Pix”</li><li>“Saquei 200” ou “Depositei 100”</li><li>“Paguei a fatura, 500 reais”</li></ul>
+    <p class="note">Você confere tudo antes de salvar.</p>
+    <button class="primary" data-act="intro-ok">Entendi</button>
+  </section>`);
+
+function walletForm() {
+  const b = balances(state.wallet, state.expenses, state.categories);
+  const value = (v) => (v === undefined ? '' : (v / 100).toFixed(2));
+  form(b ? 'Ajustar saldos' : 'Saldo inicial', `
+    <p class="note">Quanto você tem agora em cada um. Os próximos lançamentos partem daqui.</p>
+    <label>Dinheiro físico (R$)<input name="dinheiro" type="number" inputmode="decimal" step="0.01" required value="${value(b?.dinheiro)}"></label>
+    <label>Virtual: conta e Pix (R$)<input name="virtual" type="number" inputmode="decimal" step="0.01" required value="${value(b?.virtual)}"></label>`,
+  (v) => {
+    state.wallet = { dinheiro: Math.round(Number(v.dinheiro) * 100), virtual: Math.round(Number(v.virtual) * 100), date: today(), at: Date.now() };
+    save();
+    toast('Saldos salvos.');
+  });
 }
 
 function render() {
@@ -287,16 +329,28 @@ function expenseForm(e, heard) {
     ${heard ? `<p class="heard">“${esc(heard)}”</p>` : ''}
     <label>Valor (R$)<input name="value" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${e.cents ? (e.cents / 100).toFixed(2) : ''}"></label>
     <label>Categoria<select name="categoryId">${Object.entries(KINDS).map(([kind, label]) => `<optgroup label="${label}">${state.categories.filter((c) => c.kind === kind).map((c) => `<option value="${c.id}" ${c.id === e.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label class="method">Forma de pagamento<select name="method"><option value="">Escolha…</option>${Object.entries(METHODS).map(([v, label]) => `<option value="${v}" ${v === e.method ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
     <label>Descrição<input name="description" maxlength="200" value="${esc(e.description)}"></label>
     <label>Data<input name="date" type="date" required value="${e.date}"></label>`,
   (v) => {
     const cents = Math.round(Number(v.value) * 100);
     if (!(cents > 0)) return false;
-    upsert('expenses', { id: e.id, cents, categoryId: v.categoryId, description: v.description.trim() || catName(v.categoryId), date: v.date });
+    const method = needsMethod(state.categories, v.categoryId) ? v.method || null : null;
+    state.introSeen = true;
+    upsert('expenses', { id: e.id, cents, categoryId: v.categoryId, description: v.description.trim() || catName(v.categoryId), date: v.date, method, at: e.at ?? Date.now() });
     month = v.date.slice(0, 7);
     toast('Lançamento salvo.');
   },
   isSaved ? `<button class="danger" data-act="delete" data-list="expenses" data-id="${e.id}">Excluir</button>` : '');
+  // A forma de pagamento é obrigatória em lançamentos novos, e some nas trocas entre saldos.
+  const category = $('[name=categoryId]', sheet);
+  const update = () => {
+    const needed = needsMethod(state.categories, category.value);
+    $('.method', sheet).hidden = !needed;
+    $('[name=method]', sheet).required = needed && !isSaved;
+  };
+  category.addEventListener('change', update);
+  update();
 }
 
 function eventForm(e, heard) {
@@ -328,7 +382,7 @@ const kindOptions = (current) => Object.entries(KINDS).map(([v, label]) => `<opt
 function categoriesSheet() {
   openSheet(`<h2>Entradas e saídas</h2>
     <p class="note">Escolha como cada categoria conta. Saídas somam os gastos e as saídas que não são gasto.</p>
-    <ul class="kinds">${state.categories.map((c) => `<li>
+    <ul class="kinds">${state.categories.filter((c) => !MOVES.includes(c.id)).map((c) => `<li>
       <span>${esc(c.name)}</span>
       <select data-kind="${c.id}" aria-label="Como conta: ${esc(c.name)}">${kindOptions(c.kind)}</select>
       ${c.id.startsWith('c-') ? `<button data-act="del-category" data-id="${c.id}" aria-label="Excluir ${esc(c.name)}">×</button>` : ''}
@@ -384,6 +438,20 @@ function handleText(text) {
     expenseForm({ id: uid(), ...cmd }, text);
   } else if (cmd.type === 'event') {
     eventForm({ id: uid(), ...cmd }, text);
+  } else if (cmd.type === 'pages') {
+    location.hash = 'leitura';
+    pagesForm({ id: uid(), ...cmd }, text);
+  } else if (cmd.type === 'highlight') {
+    sheet.close();
+    location.hash = 'leitura';
+    // Espera a folha anterior terminar de fechar antes de abrir o grifo.
+    setTimeout(startHighlight, 50);
+  } else if (cmd.type === 'group') {
+    sheet.close();
+    showWorkoutDay(cmd.date);
+    location.hash = 'treino';
+    setGroup(cmd.group, cmd.date);
+    toast(`Treino de ${cmd.group.toLowerCase()} marcado.`);
   } else if (['strength', 'cardio', 'set'].includes(cmd.type)) {
     location.hash = 'treino';
     workoutCommand(cmd, text);
@@ -539,6 +607,10 @@ function checkReminders() {
 
 const actions = {
   ...treinoActions,
+  ...leituraActions,
+  'intro-ok': () => { state.introSeen = true; save(); render(); },
+  wallet: walletForm,
+  move: (el) => expenseForm({ id: uid(), categoryId: el.dataset.move, description: el.dataset.move === 'saque' ? 'Saque' : 'Depósito', date: today() }),
   listen: startListening,
   close: () => sheet.close(),
   settings: () => { menu.close(); settingsSheet(); },
@@ -612,6 +684,7 @@ sheet.addEventListener('change', (ev) => {
 view.addEventListener('change', (ev) => {
   const { set, lead } = ev.target.dataset;
   if (set === 'exercise') return setExercise(ev.target.value);
+  if (set === 'group') return setGroup(ev.target.value);
   if (lead) {
     const l = Number(lead);
     state.leads = state.leads.filter((x) => x !== l);
@@ -632,6 +705,22 @@ view.addEventListener('change', (ev) => {
 });
 
 initTreino({ esc, day, longDay, form, render, toast });
+initLeitura({
+  esc,
+  day,
+  form,
+  render,
+  toast,
+  sheet,
+  listening: (cancel) => { cancelListen?.(); cancelListen = cancel; },
+  // Devolve true se o timer estava correndo, para retomar depois.
+  pause: () => {
+    const running = !!state.reading.timer?.endsAt;
+    if (running) actions.pause();
+    return running;
+  },
+  resume: () => startTimer(),
+});
 $('#mic').addEventListener('click', startListening);
 $('#burger').addEventListener('click', () => menu.showModal());
 // Fecha ao escolher uma tela ou tocar fora do painel.

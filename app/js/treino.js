@@ -1,13 +1,13 @@
 // Tela e formulários de treino.
 import { isoDate, fold } from './parser.js';
 import { weekDays, shiftDate } from './reminders.js';
-import { state, uid, upsert } from './store.js';
-import { volume, incomplete, periods, change, trend } from './workout.js';
+import { state, uid, upsert, save } from './store.js';
+import { volume, incomplete, periods, change, trend, dayGroup, groupOf } from './workout.js';
 
-let tab = 'dia';
+let tab = 'semana';
 let date = isoDate(new Date());
 let scale = 'semana';
-let filter = ''; // exercício (sem acentos); vazio = todos
+let filter = ''; // '' = todos; 'e:nome' = exercício; 'g:nome' = grupo muscular
 let ctx; // { esc, day, longDay, form, render, toast }
 
 export const initTreino = (helpers) => (ctx = helpers);
@@ -38,6 +38,40 @@ function columns(values, labels, unit, highlight) {
     </div>`).join('')}</div>`;
 }
 
+export function setGroup(value, day = date) {
+  const name = value.trim().slice(0, 60);
+  if (name) state.groups[day] = name;
+  else delete state.groups[day];
+  date = day;
+  save();
+  ctx.render();
+}
+
+export function showWorkoutDay(day) {
+  date = day;
+  tab = 'dia';
+}
+
+function weekTab() {
+  const week = weekDays(date);
+  return `
+    <div class="month">
+      <button data-act="workout-week" data-step="-1" aria-label="Semana anterior">‹</button>
+      <h2>${ctx.day(week[0])} – ${ctx.day(week[6])}</h2>
+      <button data-act="workout-week" data-step="1" aria-label="Próxima semana">›</button>
+    </div>
+    ${week.map((iso) => {
+    const list = onDay(iso);
+    const group = dayGroup(iso, state.workouts, state.groups);
+    const weekday = ctx.day(iso, { weekday: 'long' }).replace('-feira', '');
+    return `<section class="card folder ${iso === isoDate(new Date()) ? 'today' : ''}">
+      <button data-act="open-workout-day" data-day="${iso}"><span>${weekday.replace(/^./, (c) => c.toUpperCase())}${group ? ` · ${ctx.esc(group)}` : ''}</span><small>${ctx.day(iso)} ›</small></button>
+      ${list.length ? `<ul class="list">${list.map(item).join('')}</ul>` : '<p class="empty">Sem registro</p>'}
+    </section>`;
+  }).join('')}
+    <p class="note">Toque num dia para registrar ou trocar o grupo muscular.</p>`;
+}
+
 function dayTab() {
   const list = onDay(date);
   const total = list.reduce((a, w) => a + volume(w), 0);
@@ -53,6 +87,8 @@ function dayTab() {
       <button data-act="workout-day" data-step="1" aria-label="Próximo dia">›</button>
     </div>
     <section class="card">
+      <label>Grupo muscular do dia<input data-set="group" maxlength="60" list="muscles" placeholder="ex.: Peito" value="${ctx.esc(dayGroup(date, state.workouts, state.groups))}"></label>
+      <datalist id="muscles">${['Peito', 'Perna', 'Costas', 'Ombro', 'Braço', 'Abdômen', 'Descanso'].map((m) => `<option value="${m}">`).join('')}</datalist>
       <div class="pair"><div class="stat"><span>Volume</span><strong>${num(total)} kg</strong></div><div class="stat"><span>Cardio</span><strong>${minutes} min</strong></div></div>
       ${list.length ? `<ul class="list">${list.map(item).join('')}</ul>` : '<p class="empty">Nada registrado. Diga “supino, 4 séries de 10 com 40 quilos” ou “30 minutos de esteira”.</p>'}
       <div class="row"><button data-act="new-strength">Adicionar exercício</button><button data-act="new-cardio">Adicionar cardio</button></div>
@@ -64,8 +100,12 @@ function dayTab() {
 function evolutionTab() {
   const { esc, day } = ctx;
   const names = [...new Map(state.workouts.filter((w) => w.type === 'strength').map((w) => [fold(w.name), w.name])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
-  if (!names.some(([k]) => k === filter)) filter = '';
-  const strength = state.workouts.filter((w) => w.type === 'strength' && (!filter || fold(w.name) === filter));
+  const muscles = [...new Set(state.workouts.filter((w) => w.type === 'strength').map((w) => groupOf(w, state.groups)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  if (!names.some(([k]) => `e:${k}` === filter) && !muscles.some((m) => `g:${fold(m)}` === filter)) filter = '';
+  const matches = (w) => !filter || (filter.startsWith('e:') ? fold(w.name) === filter.slice(2) : fold(groupOf(w, state.groups) || '') === filter.slice(2));
+  const strength = state.workouts.filter((w) => w.type === 'strength' && matches(w));
+  const oneExercise = filter.startsWith('e:');
+  const option = (value, name) => `<option value="${esc(value)}" ${value === filter ? 'selected' : ''}>${esc(name)}</option>`;
   const cardio = state.workouts.filter((w) => w.type === 'cardio');
   const [n, size] = scale === 'semana' ? [8, 4] : [6, 3];
   const span = scale === 'semana' ? `nas últimas ${size} semanas completas` : `nos últimos ${size} meses completos`;
@@ -80,10 +120,10 @@ function evolutionTab() {
     : `<span>Ainda não há histórico suficiente: preciso de registros ${span}.</span>`}</p>
       ${columns(data.map((p) => p[key]), data.map(label), suffix, n - 1)}
       <table class="compare">
-        <tr><th>${scale === 'semana' ? 'Semana de' : 'Mês'}</th><th>${suffix === 'kg' ? 'Volume' : 'Tempo'}</th>${filter && key === 'volume' ? '<th>Peso máx.</th>' : ''}<th>Variação</th></tr>
+        <tr><th>${scale === 'semana' ? 'Semana de' : 'Mês'}</th><th>${suffix === 'kg' ? 'Volume' : 'Tempo'}</th>${oneExercise && key === 'volume' ? '<th>Peso máx.</th>' : ''}<th>Variação</th></tr>
         ${data.map((p, i) => ({ p, prev: data[i - 1] })).slice(1).reverse().map(({ p, prev }) => {
     const c = p[key] || prev[key] ? change(p[key], prev[key]) : null;
-    return `<tr><th scope="row">${label(p)}${p.partial ? ' <small>parcial</small>' : ''}</th><td>${num(p[key])} ${suffix}</td>${filter && key === 'volume' ? `<td>${p.maxKg ? `${num(p.maxKg)} kg` : '—'}</td>` : ''}<td class="${p.partial ? '' : tone(c)}">${signed(c)}</td></tr>`;
+    return `<tr><th scope="row">${label(p)}${p.partial ? ' <small>parcial</small>' : ''}</th><td>${num(p[key])} ${suffix}</td>${oneExercise && key === 'volume' ? `<td>${p.maxKg ? `${num(p.maxKg)} kg` : '—'}</td>` : ''}<td class="${p.partial ? '' : tone(c)}">${signed(c)}</td></tr>`;
   }).join('')}
       </table></section>`;
   };
@@ -93,18 +133,21 @@ function evolutionTab() {
       <button data-act="workout-scale" data-scale="semana" aria-pressed="${scale === 'semana'}">Semana a semana</button>
       <button data-act="workout-scale" data-scale="mes" aria-pressed="${scale === 'mes'}">Mês a mês</button>
     </div>
-    <label class="filter">Exercício<select data-set="exercise"><option value="">Todos (volume total)</option>${names.map(([k, name]) => `<option value="${esc(k)}" ${k === filter ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
-    ${block(filter ? 'Volume do exercício' : 'Volume de musculação', strength, 'volume', 'kg')}
+    <label class="filter">Comparar<select data-set="exercise"><option value="">Todos (volume total)</option>
+      <optgroup label="Grupo muscular">${muscles.map((m) => option(`g:${fold(m)}`, m)).join('')}</optgroup>
+      <optgroup label="Exercício">${names.map(([k, name]) => option(`e:${k}`, name)).join('')}</optgroup></select></label>
+    ${block(oneExercise ? 'Volume do exercício' : filter ? 'Volume do grupo' : 'Volume de musculação', strength, 'volume', 'kg')}
     ${block('Cardio', cardio, 'minutes', 'min')}
     <p class="note">Evoluindo: alta acima de 5%. Estagnado: até 5% para mais ou para menos. Em declínio: queda acima de 5%. Uma semana leve de propósito também reduz o volume.</p>`;
 }
 
 export const treinoScreen = () => `
   <div class="tabs">
+    <button data-act="workout-tab" data-tab="semana" aria-pressed="${tab === 'semana'}">Semana</button>
     <button data-act="workout-tab" data-tab="dia" aria-pressed="${tab === 'dia'}">Dia</button>
     <button data-act="workout-tab" data-tab="evolucao" aria-pressed="${tab === 'evolucao'}">Evolução</button>
   </div>
-  ${tab === 'dia' ? dayTab() : evolutionTab()}`;
+  ${tab === 'semana' ? weekTab() : tab === 'dia' ? dayTab() : evolutionTab()}`;
 
 export function setExercise(value) {
   filter = value;
@@ -215,6 +258,8 @@ export function workoutCommand(cmd, heard) {
 export const treinoActions = {
   'workout-tab': (el) => { tab = el.dataset.tab; ctx.render(); },
   'workout-scale': (el) => { scale = el.dataset.scale; ctx.render(); },
+  'workout-week': (el) => { date = shiftDate(date, 'semana', Number(el.dataset.step)); ctx.render(); },
+  'open-workout-day': (el) => { showWorkoutDay(el.dataset.day); ctx.render(); scrollTo(0, 0); },
   'workout-day': (el) => {
     const d = new Date(`${date}T12:00:00`);
     d.setDate(d.getDate() + Number(el.dataset.step));
