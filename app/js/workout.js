@@ -75,6 +75,27 @@ export const isCardio = (f) => CARDIO.test(f) && !!findDuration(f);
 export const isStrength = (f) => new RegExp(`\\bseries?\\b|${REPS.replace('|vezes', '')}|\\d ?${KG}|\\d ?x ?\\d`).test(f);
 export const moreSets = (f) => MORE.exec(f);
 
+const MUSCLES = [
+  ['Peito', /\b(supino|crucifixo|peck|voador|crossover|flexao|peito)/],
+  ['Perna', /\b(agachamento|leg|extensora|flexora|afundo|panturrilha|stiff|hack|avanco|perna|gluteo|abdutora|adutora)/],
+  ['Costas', /\b(remada|puxada|pulldown|barra fixa|serrote|pullover|costas|terra)/],
+  ['Ombro', /\b(desenvolvimento|elevacao|ombro|encolhimento)/],
+  ['Braço', /\b(rosca|triceps|biceps|testa|franc|braco)/],
+  ['Abdômen', /\b(abdominal|prancha|abdomen|infra)/],
+];
+const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+// Grupo muscular pelo nome do exercício (null se não reconhecer).
+export const muscleOf = (name) => MUSCLES.find(([, re]) => re.test(plain(name)))?.[0] ?? null;
+
+// Nome do treino do dia: o escolhido pelo usuário ou os grupos dos exercícios.
+export function dayGroup(date, workouts, groups) {
+  if (groups[date]) return groups[date];
+  return [...new Set(workouts.filter((w) => w.date === date && w.type === 'strength').map((w) => muscleOf(w.name)).filter(Boolean))].join(' e ');
+}
+
+export const groupOf = (w, groups) => muscleOf(w.name) || groups[w.date] || null;
+
 const round = (n) => Math.round(n * 10) / 10;
 export const volume = (w) => round((w.sets || []).reduce((a, s) => a + (s.reps || 0) * (s.kg || 0), 0));
 export const incomplete = (w) => (w.sets || []).some((s) => s.reps === null || s.kg === null);

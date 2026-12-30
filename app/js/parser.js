@@ -1,5 +1,6 @@
 // Interpretador dos comandos de voz em português. Sem DOM: testável no Node.
 import { hideOrdinals, parseSets, findDuration, isCardio, isStrength, moreSets } from './workout.js';
+import { parsePages } from './reading.js';
 
 export const DEFAULT_CATEGORIES = [
   { id: 'mercado', name: 'Mercado', keywords: ['mercado', 'supermercado', 'feira', 'padaria', 'açougue', 'hortifruti'] },
@@ -10,13 +11,16 @@ export const DEFAULT_CATEGORIES = [
   { id: 'lazer', name: 'Lazer', keywords: ['lazer', 'cinema', 'show', 'bar', 'passeio', 'viagem', 'jogo', 'streaming'] },
   { id: 'combustivel', name: 'Combustível', keywords: ['combustível', 'gasolina', 'etanol', 'álcool', 'diesel', 'posto', 'abastecimento', 'abasteci'] },
   { id: 'contas', name: 'Contas mensais', keywords: ['conta', 'contas', 'luz', 'água', 'internet', 'aluguel', 'condomínio', 'telefone', 'energia', 'gás'] },
-  { id: 'dividas', name: 'Saldos devedores', keywords: ['saldo devedor', 'saldos devedores', 'dívida', 'empréstimo', 'fatura', 'cartão', 'parcela', 'financiamento'] },
+  { id: 'dividas', name: 'Saldos devedores', keywords: ['saldo devedor', 'saldos devedores', 'dívida', 'empréstimo', 'parcela', 'financiamento'] },
   { id: 'outros', name: 'Outros', keywords: [] },
   { id: 'salario', name: 'Salário', kind: 'entrada', keywords: ['salário', 'holerite', 'ordenado'] },
   { id: 'renda-extra', name: 'Renda extra', kind: 'entrada', keywords: ['freela', 'freelance', 'bico', 'comissão', 'venda', 'vendi'] },
   { id: 'outras-entradas', name: 'Outras entradas', kind: 'entrada', keywords: ['reembolso', 'estorno'] },
   { id: 'poupanca', name: 'Poupança e investimentos', kind: 'saida', keywords: ['poupança', 'investimento', 'investimentos', 'investi', 'guardei', 'apliquei'] },
   { id: 'transferencias', name: 'Entre minhas contas', kind: 'ignorar', keywords: ['entre contas'] },
+  { id: 'saque', name: 'Saque (virtual → dinheiro)', kind: 'ignorar', keywords: [] },
+  { id: 'deposito', name: 'Depósito (dinheiro → virtual)', kind: 'ignorar', keywords: [] },
+  { id: 'fatura', name: 'Pagamento da fatura', kind: 'ignorar', keywords: [] },
 ].map((c) => ({ kind: 'gasto', ...c }));
 
 // Minúsculas e sem acentos, preservando o tamanho para os índices baterem com o original.
@@ -228,6 +232,20 @@ function dropPrefix(text, re) {
 const SPENT = /\b(gastei|paguei|comprei|abasteci|torrei|gasto de|gastos? com|despesa)\b/;
 const RECEIVED = /\b(recebi|ganhei|vendi|entrou|caiu (?:o |meu |na conta )|me pagaram|depositaram)/;
 const SAVED = /\b(guardei|investi|apliquei)\b/;
+const CARD = /(?:\b(?:no|na|em|com o|com|pelo|pela|via|por) )?\b(cartao(?: de)? credito|credito|cartao(?: de)? debito|debito|pix|transferencia(?= bancaria)(?: bancaria)?|cartao|dinheiro(?: vivo| fisico)?|especie)\b/;
+
+// Forma de pagamento falada. "cartão" sozinho fica em aberto (crédito ou débito).
+function findMethod(f) {
+  const m = CARD.exec(f);
+  if (!m) return null;
+  const word = m[1];
+  const method = /credito/.test(word) ? 'credito' : /debito|pix|transferencia/.test(word) ? 'debito' : word === 'cartao' ? null : 'dinheiro';
+  return { method, span: [m.index, m.index + m[0].length] };
+}
+
+// "treino de costas", "hoje é dia de perna"
+const GROUP = /^(?:(?:hoje|ontem) )?(?:(?:e|foi) )?(?:o )?(?:treino (?:de|do|da)|dia de(?= (?:peito|perna|costas|ombro|bra|bic|tric|abd|glut))) (.+?)(?: (?:hoje|ontem))?$/;
+
 const AGENDA = /\b(agenda|agendar|agende|marcar|marca|marque|marquei|compromisso|lembr\w+|consulta|reuniao|aniversario|dentista|medico|exame|entrevista|encontro|vencimento|vence)\b/;
 
 export function parseCommand(raw, { now = new Date(), categories = DEFAULT_CATEGORIES } = {}) {
@@ -243,7 +261,34 @@ export function parseCommand(raw, { now = new Date(), categories = DEFAULT_CATEG
 
   if (/\b(comecar|comeca|iniciar|inicia|inicie|comece)\b.*\bleitura\b|\b(quero|vou) ler\b/.test(f)) return { type: 'reading' };
 
+  if (/^(?:quero )?grifar\b|\bfazer um grifo\b/.test(f)) return { type: 'highlight' };
+
+  const pages = parsePages(text, f);
+  if (pages) {
+    const date = findDate(f, now, true);
+    // Título de livro pode começar com artigo ("O Hobbit"), então não passa pelo tidy().
+    const rest = dropPrefix(cut(text, [...pages.spans, date?.span]).replace(/\s+/g, ' ').trim(), /^(?:(?:hoje|eu|estou|to|li|lendo|terminei|parei|comecei|leitura)\b ?)*(?:(?:de |do )?(?:o )?livro\b ?)?/)
+      .replace(/(?:[\s,;.]+(?:e|na|da|hoje|comecei|parei|terminei))*[\s,;.]*$/i, '').trim();
+    const book = rest ? rest[0].toUpperCase() + rest.slice(1) : '';
+    return { type: 'pages', book, start: pages.start, end: pages.end, date: isoDate(date?.date ?? now) };
+  }
+
+  if (!AGENDA.test(f) && !/\b(amanha|as \d)/.test(f) && !findAmount(f) && (m = GROUP.exec(f))) {
+    const group = text.slice(m.index + m[0].indexOf(m[1]), m.index + m[0].indexOf(m[1]) + m[1].length);
+    return { type: 'group', group: group[0].toUpperCase() + group.slice(1), date: isoDate(findDate(f, now, true)?.date ?? now) };
+  }
+
   const only = (...kinds) => categories.filter((c) => kinds.includes(c.kind ?? 'gasto'));
+  // Trocas entre dinheiro e virtual, e pagamento da fatura.
+  const move = /\b(saquei|saque de)\b/.test(f) ? 'saque'
+    : /\bdepositei\b/.test(f) && !matchCategory(text, only('saida')) ? 'deposito'
+      : /\b(paguei|pagamento)\b.*\bfatura\b/.test(f) ? 'fatura' : null;
+  if (move) {
+    const date = findDate(f, now, true);
+    const amount = findAmount(date ? cut(f, [date.span]) : f);
+    const name = { saque: 'Saque', deposito: 'Depósito', fatura: 'Fatura do cartão' }[move];
+    return { type: 'expense', cents: amount?.cents ?? null, categoryId: move, description: name, date: isoDate(date?.date ?? now), method: null };
+  }
   if (SPENT.test(f)) return expense(text, f, now, only('gasto', 'saida', 'ignorar'));
   if (RECEIVED.test(f)) return expense(text, f, now, only('entrada'), 'outras-entradas');
   if (SAVED.test(f)) return expense(text, f, now, only('saida'), 'poupanca');
@@ -294,7 +339,11 @@ function workoutCommand(text, f, now) {
   return { type: 'strength', name: name(spans, spans[0][0]), sets, date: day };
 }
 
-function expense(text, f, now, categories, fallback = 'outros') {
+function expense(raw, rawFolded, now, categories, fallback = 'outros') {
+  // A forma de pagamento sai do texto antes, para não influenciar a categoria.
+  const pay = findMethod(rawFolded);
+  const text = pay ? cut(raw, [pay.span]).replace(/\s+/g, ' ').trim() : raw;
+  const f = fold(text);
   const date = findDate(f, now, true);
   const amount = findAmount(date ? cut(f, [date.span]) : f);
   // cut() mantém os índices até o trecho removido; recalcula sobre o texto já sem a data.
@@ -308,6 +357,7 @@ function expense(text, f, now, categories, fallback = 'outros') {
     categoryId,
     description: tidy(desc) || categories.find((c) => c.id === categoryId)?.name || 'Lançamento',
     date: isoDate(date?.date ?? now),
+    method: pay?.method ?? null,
   };
 }
 

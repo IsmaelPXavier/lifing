@@ -10,7 +10,7 @@ const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, obj[k]]));
 
 const expenses = [
   ['gastei 80 no mercado', 8000, 'mercado', '2026-12-30', 'Mercado'],
-  ['Gastei R$ 1.250,50 no cartão', 125050, 'dividas', '2026-12-30', 'Cartão'],
+  ['Gastei R$ 1.250,50 no cartão', 125050, 'outros', '2026-12-30', 'Outros'],
   ['paguei cento e vinte e cinco reais de luz ontem', 12500, 'contas', '2026-12-29', 'Luz'],
   ['comprei um presente de 50 reais', 5000, 'presentes', '2026-12-30', 'Presente'],
   ['abasteci 200 reais', 20000, 'combustivel', '2026-12-30', 'Abasteci'],
@@ -21,7 +21,7 @@ const expenses = [
 ];
 for (const [text, cents, categoryId, date, description] of expenses) {
   test(`gasto: ${text}`, () => {
-    assert.deepEqual(p(text), { type: 'expense', cents, categoryId, date, description });
+    assert.deepEqual(pick(p(text), ['type', 'cents', 'categoryId', 'date', 'description']), { type: 'expense', cents, categoryId, date, description });
   });
 }
 

@@ -1,5 +1,6 @@
 import { DEFAULT_CATEGORIES, fold } from './parser.js';
 import { KINDS } from './money.js';
+import { METHODS, MOVES } from './wallet.js';
 
 const KEY = 'lifing:v1';
 
@@ -7,8 +8,11 @@ const fresh = () => ({
   categories: structuredClone(DEFAULT_CATEGORIES),
   expenses: [],
   workouts: [],
+  groups: {},
+  wallet: null,
+  introSeen: false,
   events: [],
-  reading: { goal: 30, remind: true, time: '21:00', lastReminder: null, log: {}, timer: null },
+  reading: { goal: 30, remind: true, time: '21:00', lastReminder: null, log: {}, timer: null, pages: [], highlights: [] },
   leads: [1440, 60],
 });
 
@@ -29,8 +33,9 @@ export function sanitize(data) {
     .map((c) => ({
       id: c.id,
       name: str(c.name),
-      kind: Object.hasOwn(KINDS, c.kind) ? c.kind : base.categories.find((d) => d.id === c.id)?.kind ?? 'gasto',
-      keywords: Array.isArray(c.keywords) ? c.keywords.map(str) : [],
+      kind: MOVES.includes(c.id) ? 'ignorar' : Object.hasOwn(KINDS, c.kind) ? c.kind : base.categories.find((d) => d.id === c.id)?.kind ?? 'gasto',
+      // Palavras-chave das categorias padrão acompanham a versão do app.
+      keywords: base.categories.find((d) => d.id === c.id)?.keywords ?? (Array.isArray(c.keywords) ? c.keywords.map(str) : []),
     }));
   // Acrescenta as categorias padrão que faltam, sem duplicar nomes criados pelo usuário.
   for (const c of base.categories) if (!categories.some((x) => x.id === c.id || fold(x.name) === fold(c.name))) categories.push(c);
@@ -39,7 +44,12 @@ export function sanitize(data) {
     categories,
     expenses: list(data.expenses)
       .filter((e) => isId(e.id) && Number.isInteger(e.cents) && e.cents > 0 && isDate(e.date) && isId(e.categoryId))
-      .map(({ id, cents, date, categoryId, description }) => ({ id, cents, date, categoryId, description: str(description) })),
+      .map(({ id, cents, date, categoryId, description, method, at }) => ({ id, cents, date, categoryId, description: str(description), method: Object.hasOwn(METHODS, method) ? method : null, at: Number.isFinite(at) ? at : 0 })),
+    groups: Object.fromEntries(Object.entries(data.groups || {}).filter(([k, v]) => isDate(k) && str(v)).map(([k, v]) => [k, str(v)])),
+    wallet: data.wallet && isDate(data.wallet.date) && Number.isInteger(data.wallet.dinheiro) && Number.isInteger(data.wallet.virtual)
+      ? { dinheiro: data.wallet.dinheiro, virtual: data.wallet.virtual, date: data.wallet.date, at: Number(data.wallet.at) || 0 }
+      : null,
+    introSeen: data.introSeen === true,
     workouts: list(data.workouts)
       .filter((w) => isId(w.id) && isDate(w.date) && (w.type === 'cardio' ? w.minutes > 0 : w.type === 'strength' && Array.isArray(w.sets)))
       .map((w) => (w.type === 'cardio'
@@ -55,6 +65,12 @@ export function sanitize(data) {
       lastReminder: isDate(r.lastReminder) ? r.lastReminder : null,
       log: Object.fromEntries(Object.entries(r.log || {}).filter(([k, v]) => isDate(k) && Number.isFinite(v) && v > 0)),
       timer: r.timer && Number.isFinite(r.timer.left) ? { left: r.timer.left, total: Number(r.timer.total) || 1800, endsAt: Number.isFinite(r.timer.endsAt) ? r.timer.endsAt : null } : null,
+      pages: list(r.pages)
+        .filter((x) => isId(x.id) && isDate(x.date))
+        .map((x) => ({ id: x.id, date: x.date, book: str(x.book), start: positive(x.start), end: positive(x.end) })),
+      highlights: list(r.highlights)
+        .filter((x) => isId(x.id) && isDate(x.date) && typeof x.text === 'string')
+        .map((x) => ({ id: x.id, date: x.date, book: str(x.book), page: positive(x.page) ?? 0, text: x.text.slice(0, 2000) })),
     },
     leads: Array.isArray(data.leads) ? data.leads.filter((n) => Number.isInteger(n) && n >= 0) : base.leads,
   };
