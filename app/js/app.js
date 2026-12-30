@@ -736,6 +736,8 @@ pet.addEventListener('click', () => {
   explainMascot(pet, $('#bubble'));
   replayMascot(pet);
 });
+// Ao rolar a página ele encolhe, para não cobrir o conteúdo.
+window.addEventListener('scroll', () => pet.classList.toggle('mini', scrollY > 40), { passive: true });
 $('#burger').addEventListener('click', () => menu.showModal());
 // Fecha ao escolher uma tela ou tocar fora do painel.
 menu.addEventListener('click', (ev) => {
@@ -748,6 +750,7 @@ window.addEventListener('hashchange', () => {
   view.classList.remove('enter');
   void view.offsetWidth; // reinicia a animação em trocas seguidas
   view.classList.add('enter');
+  pet.classList.remove('mini');
   replayMascot(pet); // volta ao neutro e reage de novo
 });
 window.addEventListener('storage', () => { reload(); render(); });

@@ -1,5 +1,5 @@
 // Rede primeiro (para receber atualizações), cache como reserva para uso sem internet.
-const CACHE = 'lifing-v15';
+const CACHE = 'lifing-v14';
 const FILES = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/parser.js', 'js/store.js', 'js/reminders.js', 'js/voice.js', 'js/money.js', 'js/workout.js', 'js/treino.js', 'js/wallet.js', 'js/reading.js', 'js/leitura.js', 'js/mascote.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png',
   ...['feliz', 'tranquila', 'triste'].flatMap((m) => ['', '-i'].map((s) => `icons/hamster-${m}${s}.png`)),
@@ -7,7 +7,7 @@ const FILES = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/parser.js'
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
 });
 
 self.addEventListener('activate', (e) => {
@@ -17,8 +17,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    // 'no-cache' confere com o servidor, para uma versão nova não ficar presa no cache do navegador.
-    fetch(e.request, { cache: 'no-cache' })
+    fetch(e.request)
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
