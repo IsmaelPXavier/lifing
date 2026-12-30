@@ -189,26 +189,13 @@ textarea { display: block; width: 100%; margin-top: 4px; resize: vertical; }
 q { font-style: italic; white-space: pre-wrap; }
 #view.enter { animation: enter .6s cubic-bezier(.22, .7, .3, 1); }
 @keyframes enter { from { opacity: 0; transform: translateY(14px); } }
-header > div:not(#fada) { min-width: 0; }
-#fada { width: 68px; flex: none; margin-left: auto; position: relative; z-index: 4; pointer-events: none; }
-#fada svg { display: block; width: 100%; overflow: visible; animation: bob 2.8s ease-in-out infinite; }
-#fada .f-wing { animation: flap 1.1s ease-in-out infinite; }
-#fada[data-mood=feliz] svg { animation-duration: 1.8s; }
-#fada[data-mood=feliz] .f-wing { animation-duration: .55s; }
-#fada[data-mood=triste] svg { animation-duration: 4.5s; }
-#fada[data-mood=triste] .f-wing { animation-duration: 2.6s; }
-#fada img { display: block; width: 68px; height: 68px; border-radius: 50%; object-fit: cover; animation: bob 2.8s ease-in-out infinite; box-shadow: 0 0 10px 1px rgba(46, 230, 214, .45); }
-#fada[data-mood=feliz] img { animation-duration: 1.8s; box-shadow: 0 0 18px 5px var(--aurora); }
-#fada[data-mood=triste] img { animation-duration: 4.5s; box-shadow: none; filter: grayscale(.85) brightness(.65); rotate: 10deg; }
-@keyframes bob { 50% { transform: translateY(-5px); } }
-@keyframes flap { 50% { transform: scaleX(.72); } }
-.spark {
-  position: fixed; z-index: 4; width: 10px; height: 10px; border-radius: 50%; pointer-events: none; opacity: 0;
-  background: #eafff4; box-shadow: 0 0 12px 4px var(--aurora); animation: spark .6s ease-out both;
-}
-@keyframes spark { 25% { opacity: .9; } to { opacity: 0; transform: translateY(14px) scale(.2); } }
-#menu[open] { animation: slide .22s ease-out; }
-@keyframes slide { from { transform: translateX(-100%); } }
+header > div:not(#pet) { min-width: 0; }
+header { padding-right: 66px; }
+#pet { position: fixed; z-index: 2; top: calc(10px + env(safe-area-inset-top)); right: max(10px, calc(50% - 280px)); width: 58px; pointer-events: none; }
+#pet img { display: block; width: 100%; image-rendering: pixelated; animation: bob 2.8s ease-in-out infinite; }
+#pet[data-mood=feliz] img { animation-duration: 1.4s; }
+#pet[data-mood=triste] img { animation-duration: 4.5s; }
+@keyframes bob { 50% { transform: translateY(-4px); } }
 #toast {
   position: fixed; z-index: 3; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top)); max-width: 528px; margin: auto;
   padding: 12px 16px; border-radius: 14px; background: #146444; border: 1px solid var(--aurora);

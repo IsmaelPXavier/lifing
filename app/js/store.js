@@ -11,7 +11,7 @@ const fresh = () => ({
   groups: {},
   wallet: null,
   introSeen: false,
-  fada: true,
+  mascot: true,
   events: [],
   reading: { goal: 30, remind: true, time: '21:00', lastReminder: null, log: {}, timer: null, pages: [], highlights: [] },
   leads: [1440, 60],
@@ -51,7 +51,7 @@ export function sanitize(data) {
       ? { dinheiro: data.wallet.dinheiro, virtual: data.wallet.virtual, date: data.wallet.date, at: Number(data.wallet.at) || 0 }
       : null,
     introSeen: data.introSeen === true,
-    fada: data.fada !== false,
+    mascot: (data.mascot ?? data.fada) !== false, // 'fada' era o nome da versão anterior
     workouts: list(data.workouts)
       .filter((w) => isId(w.id) && isDate(w.date) && (w.type === 'cardio' ? w.minutes > 0 : w.type === 'strength' && Array.isArray(w.sets)))
       .map((w) => (w.type === 'cardio'

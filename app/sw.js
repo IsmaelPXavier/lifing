@@ -1,7 +1,8 @@
 // Rede primeiro (para receber atualizações), cache como reserva para uso sem internet.
-const CACHE = 'lifing-v10';
-const FILES = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/parser.js', 'js/store.js', 'js/reminders.js', 'js/voice.js', 'js/money.js', 'js/workout.js', 'js/treino.js', 'js/wallet.js', 'js/reading.js', 'js/leitura.js', 'js/fada.js', 'js/mascote.js',
-  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
+const CACHE = 'lifing-v11';
+const FILES = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/parser.js', 'js/store.js', 'js/reminders.js', 'js/voice.js', 'js/money.js', 'js/workout.js', 'js/treino.js', 'js/wallet.js', 'js/reading.js', 'js/leitura.js', 'js/mascote.js',
+  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png',
+  ...['feliz', 'tranquila', 'triste'].flatMap((m) => ['', '-a', '-b'].map((s) => `icons/hamster-${m}${s}.png`))];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

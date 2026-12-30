@@ -32,7 +32,7 @@ export function balances(wallet, movements, categories) {
   return b;
 }
 
-// Humor da fada: saldos (menos a fatura) ou, sem saldo inicial, o resultado do mês.
+// Humor do mascote: saldos (menos a fatura) ou, sem saldo inicial, o resultado do mês.
 export function moodOf(wallet, movements, categories, month) {
   const b = balances(wallet, movements, categories);
   const value = b

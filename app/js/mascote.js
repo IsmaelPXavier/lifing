@@ -1,21 +1,43 @@
-// Imagem escolhida pelo usuário como mascote. Fica só no aparelho (fora do repositório e do backup).
-const KEY = 'lifing:mascote';
-const SIZE = 256;
+// Hamster do Lifing (desenho original em pixel art). O humor acompanha o saldo.
+const LABELS = { feliz: 'Hamster feliz: saldo positivo', tranquila: 'Hamster tranquilo', triste: 'Hamster triste: saldo negativo' };
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sprite = (mood, step = '') => `icons/hamster-${mood}${step}.png`;
 
-export function mascotImage() {
-  const data = localStorage.getItem(KEY);
-  return data?.startsWith('data:image/') ? data : null;
+export function updateMascot(el, mood, visible) {
+  el.hidden = !visible;
+  if (el.dataset.mood === mood) return;
+  el.dataset.mood = mood;
+  el.setAttribute('aria-label', LABELS[mood]);
+  el.firstElementChild.src = sprite(mood);
 }
 
-export const clearMascot = () => localStorage.removeItem(KEY);
+let direction = 1;
+let steps = null;
 
-// Recorta o quadrado central da imagem e reduz, para caber no armazenamento.
-export async function saveMascot(file) {
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SIZE;
-  canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, SIZE, SIZE);
-  bitmap.close();
-  localStorage.setItem(KEY, canvas.toDataURL('image/webp', 0.9));
+// Na troca de tela ele sai andando por um lado e volta pelo outro, alternando esquerda e direita.
+export function walkMascot(el) {
+  if (el.hidden || calm()) return;
+  direction = -direction; // a primeira saída é para a esquerda
+  const img = el.firstElementChild;
+  el.getAnimations().forEach((a) => a.cancel());
+  clearInterval(steps);
+
+  const home = el.getBoundingClientRect();
+  const offLeft = -home.right - 8;
+  const offRight = innerWidth - home.left + 8;
+  const [out, back] = direction < 0 ? [offLeft, offRight] : [offRight, offLeft];
+  // Divide o tempo pela distância, para andar na mesma velocidade na ida e na volta.
+  const turn = Math.min(0.85, Math.max(0.15, Math.abs(out) / (Math.abs(out) + Math.abs(back))));
+  const at = (x, flip, offset) => ({ transform: `translateX(${x}px) scaleX(${flip})`, offset });
+  const flip = direction < 0 ? 1 : -1;
+  const walk = el.animate([at(0, flip, 0), at(out, flip, turn), at(back, flip, turn), at(0, flip, 0.999), at(0, 1, 1)], { duration: 1300, easing: 'linear' });
+
+  let frame = 0;
+  steps = setInterval(() => (img.src = sprite(el.dataset.mood, ['-a', '-b'][frame++ % 2])), 110);
+  const stop = () => {
+    if (el.getAnimations().length) return; // outra caminhada já começou
+    clearInterval(steps);
+    img.src = sprite(el.dataset.mood);
+  };
+  walk.finished.then(stop, () => {});
 }

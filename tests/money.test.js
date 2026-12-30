@@ -59,7 +59,7 @@ test('grupo muscular', () => {
   assert.equal(dayGroup('2026-12-28', w, { '2026-12-28': 'Costas' }), 'Costas');
 });
 
-test('humor da fada', () => {
+test('humor do mascote', () => {
   const mv = (categoryId, cents, method = 'debito') => ({ categoryId, cents, method, date: '2026-12-30', at: 10 });
   const mood = (wallet, list) => moodOf(wallet, list, cats, '2026-12');
   const wallet = { dinheiro: 0, virtual: 1000, date: '2026-12-30', at: 5 };
