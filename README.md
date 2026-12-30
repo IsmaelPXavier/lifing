@@ -1,2 +1,30 @@
-# lifing
-tracking your life
+# Lifing
+
+Dashboard pessoal controlado por voz, em português, feito para o celular (PWA).
+
+## O que faz
+- **Gastos por voz:** “gastei 80 no mercado”, “paguei 120 de luz ontem”. Gráficos por categoria e dos últimos 6 meses.
+- **Categorias novas:** “criar categoria pet”.
+- **Agenda por voz:** “consulta dia 10 às 15h”, “reunião sexta às 14h30”.
+- **Leitura:** “começar leitura”, timer de 30 minutos e lembrete diário.
+
+Todo comando mostra o que foi entendido antes de salvar.
+
+## Colocar no ar (uma vez)
+1. Leve o código para a branch `main`.
+2. No GitHub: **Settings → Pages → Source: GitHub Actions**.
+3. Em **Actions → Publicar no GitHub Pages**, clique em **Run workflow**.
+4. O endereço será `https://ismaelpxavier.github.io/lifing/`.
+
+## Instalar no Android
+Abra o endereço no **Chrome**, toque em **⋮ → Instalar app** (ou “Adicionar à tela inicial”) e permita microfone e notificações.
+
+## Limites desta primeira versão
+- **Avisos:** as notificações do próprio app só são garantidas com ele aberto, porque não há servidor. Para o celular avisar sempre, use o botão **Salvar na Google Agenda**.
+- **Voz:** usa o reconhecimento do Chrome, que precisa de internet e envia o áudio ao Google. Sem internet, escreva o comando.
+- **Dados:** ficam só no aparelho. Baixe um backup em **Início → Ajustes e backup**.
+
+Próxima etapa: integração com a Google Agenda.
+
+## Desenvolvimento
+Sem dependências. `npm start` abre em `http://localhost:8080`; `npm test` roda os testes.

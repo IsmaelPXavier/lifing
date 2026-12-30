@@ -1,0 +1,525 @@
+import { parseCommand, isoDate } from './parser.js';
+import { state, save, reload, replaceState, uid, upsert, remove, addCategory } from './store.js';
+import { eventDate, leadLabel, pastLeads, dueEvents, readingDue, streak, calendarLink } from './reminders.js';
+import { listen, voiceSupported } from './voice.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const view = $('#view');
+const sheet = $('#sheet');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const catName = (id) => state.categories.find((c) => c.id === id)?.name || 'Outros';
+const day = (iso, opts) => {
+  const text = new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', opts || { day: '2-digit', month: 'short' });
+  return opts ? text : text.replace(' de ', ' ').replace('.', '');
+};
+const today = () => isoDate(new Date());
+
+let month = today().slice(0, 7);
+let cancelListen = null;
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t.timer);
+  t.timer = setTimeout(() => t.classList.remove('show'), 4500);
+}
+
+// ---------- telas ----------
+
+const monthExpenses = (m) => state.expenses.filter((e) => e.date.startsWith(m));
+const sum = (list) => list.reduce((a, e) => a + e.cents, 0);
+const upcoming = () => {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return state.events.filter((e) => eventDate(e) >= start).sort((a, b) => eventDate(a) - eventDate(b));
+};
+
+const eventItem = (e) => `
+  <li><button data-act="edit-event" data-id="${e.id}">
+    <span class="date">${day(e.date)}</span>
+    <span class="grow">${esc(e.title)}<small>${day(e.date, { weekday: 'long' })}${e.time ? ` · ${e.time}` : ''}</small></span>
+  </button></li>`;
+
+const expenseItem = (e) => `
+  <li><button data-act="edit-expense" data-id="${e.id}">
+    <span class="date">${day(e.date)}</span>
+    <span class="grow">${esc(e.description)}<small>${esc(catName(e.categoryId))}</small></span>
+    <b>${money(e.cents)}</b>
+  </button></li>`;
+
+const screens = {
+  inicio() {
+    const read = Math.floor(state.reading.log[today()] || 0);
+    const goal = state.reading.goal;
+    const next = upcoming().slice(0, 3);
+    return `
+      <section class="card hint">
+        <p>Toque no microfone e diga, por exemplo:</p>
+        <ul><li>“Gastei 80 no mercado”</li><li>“Consulta dia 10 às 15h”</li><li>“Criar categoria pet”</li></ul>
+      </section>
+      <a class="card stat" href="#gastos"><span>Gastos do mês</span><strong>${money(sum(monthExpenses(today().slice(0, 7))))}</strong></a>
+      <a class="card stat" href="#leitura"><span>Leitura de hoje</span><strong>${read} <em>de ${goal} min</em></strong>
+        <div class="meter"><i style="width:${Math.min(100, (read / goal) * 100)}%"></i></div></a>
+      <section class="card"><h2>Próximos compromissos</h2>
+        ${next.length ? `<ul class="list">${next.map(eventItem).join('')}</ul>` : '<p class="empty">Nada marcado.</p>'}
+      </section>
+      <button class="link" data-act="settings">Ajustes e backup</button>`;
+  },
+
+  gastos() {
+    const items = monthExpenses(month).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    const byCat = Object.entries(items.reduce((acc, e) => ({ ...acc, [e.categoryId]: (acc[e.categoryId] || 0) + e.cents }), {})).sort((a, b) => b[1] - a[1]);
+    const max = byCat[0]?.[1] || 1;
+    const total = sum(items);
+    const [y, m] = month.split('-').map(Number);
+    const history = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(y, m - 6 + i, 1);
+      const key = isoDate(d).slice(0, 7);
+      return { key, label: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''), total: sum(monthExpenses(key)) };
+    });
+    const top = Math.max(1, ...history.map((h) => h.total));
+    return `
+      <div class="month">
+        <button data-act="month" data-step="-1" aria-label="Mês anterior">‹</button>
+        <h2>${day(`${month}-15`, { month: 'long', year: 'numeric' })}</h2>
+        <button data-act="month" data-step="1" aria-label="Próximo mês">›</button>
+      </div>
+      <section class="card stat"><span>Total do mês</span><strong>${money(total)}</strong></section>
+      <section class="card"><h2>Por categoria</h2>
+        ${byCat.length ? byCat.map(([id, v]) => `
+          <div class="hbar">
+            <div><span>${esc(catName(id))}</span><span>${money(v)} · ${Math.round((v / total) * 100)}%</span></div>
+            <div class="track"><i style="width:${(v / max) * 100}%"></i></div>
+          </div>`).join('') : '<p class="empty">Nenhum gasto neste mês.</p>'}
+      </section>
+      <section class="card"><h2>Últimos 6 meses</h2>
+        <div class="columns">${history.map((h) => `
+          <button data-act="goto-month" data-month="${h.key}" class="${h.key === month ? 'on' : ''}" aria-label="${h.label}: ${money(h.total)}">
+            <small>${h.total ? Math.round(h.total / 100).toLocaleString('pt-BR') : ''}</small>
+            <span><i style="height:${(h.total / top) * 100}%"></i></span>
+            <small>${h.label}</small>
+          </button>`).join('')}</div>
+        <p class="note">Valores em reais. Toque em um mês para ver os detalhes.</p>
+      </section>
+      <section class="card"><h2>Lançamentos</h2>
+        <ul class="list">${items.map(expenseItem).join('')}</ul>
+        <div class="row"><button data-act="new-expense">Adicionar gasto</button><button data-act="categories">Categorias</button></div>
+      </section>`;
+  },
+
+  leitura() {
+    const r = state.reading;
+    const t = r.timer;
+    const running = !!t?.endsAt;
+    const days = streak(r.log, r.goal);
+    return `
+      <section class="card timer">
+        <div class="ring" id="ring"><div><strong id="clock"></strong><span>${running ? 'lendo…' : t ? 'pausado' : 'pronto para ler'}</span></div></div>
+        <div class="row">
+          <button class="primary" data-act="${running ? 'pause' : 'start'}">${running ? 'Pausar' : t ? 'Continuar' : 'Começar leitura'}</button>
+          ${t ? '<button data-act="stop">Encerrar</button>' : ''}
+        </div>
+        <p>Hoje: <b>${Math.floor(r.log[today()] || 0)} min</b> · Sequência: <b>${days} dia${days === 1 ? '' : 's'}</b></p>
+      </section>
+      <section class="card"><h2>Lembrete diário</h2>
+        <label class="check"><input type="checkbox" data-set="remind" ${r.remind ? 'checked' : ''}> Lembrar de parar e ler</label>
+        <label>Horário<input type="time" data-set="time" value="${r.time}"></label>
+        <label>Minutos por dia<input type="number" inputmode="numeric" min="1" max="180" data-set="goal" value="${r.goal}"></label>
+        <p class="note">O aviso do Lifing só aparece com o app aberto. Para o celular avisar sempre, adicione o lembrete à sua agenda:</p>
+        <a class="button" target="_blank" rel="noopener" href="${calendarLink({ title: `Leitura (${r.goal} min) 📖`, date: today(), time: r.time, minutes: r.goal, daily: true })}">Repetir todo dia na Google Agenda</a>
+      </section>`;
+  },
+
+  agenda() {
+    const next = upcoming();
+    const past = state.events.filter((e) => !next.includes(e)).sort((a, b) => eventDate(b) - eventDate(a)).slice(0, 10);
+    return `
+      <section class="card"><h2>Próximos</h2>
+        ${next.length ? `<ul class="list">${next.map(eventItem).join('')}</ul>` : '<p class="empty">Nada marcado. Diga “consulta dia 10 às 15h”.</p>'}
+        <div class="row"><button data-act="new-event">Adicionar compromisso</button></div>
+      </section>
+      ${past.length ? `<section class="card muted"><h2>Anteriores</h2><ul class="list">${past.map(eventItem).join('')}</ul></section>` : ''}
+      <section class="card"><h2>Avisar com antecedência</h2>
+        ${[2880, 1440, 180, 60, 15].map((l) => `<label class="check"><input type="checkbox" data-lead="${l}" ${state.leads.includes(l) ? 'checked' : ''}> ${leadLabel(l)}</label>`).join('')}
+        <p class="note">Esses avisos dependem do Lifing estar aberto (ou em segundo plano recente). Em compromissos importantes, toque nele e use “Salvar na Google Agenda”.</p>
+        ${notifyButton()}
+      </section>`;
+  },
+};
+
+function notifyButton() {
+  if (!('Notification' in window)) return '<p class="note">Este navegador não tem notificações.</p>';
+  if (Notification.permission === 'granted') return '<p class="note">✓ Notificações permitidas.</p>';
+  if (Notification.permission === 'denied') return '<p class="note">Notificações bloqueadas. Libere nas configurações do site no navegador.</p>';
+  return '<button class="primary" data-act="notify">Permitir notificações</button>';
+}
+
+function render() {
+  const route = location.hash.slice(1) in screens ? location.hash.slice(1) : 'inicio';
+  view.innerHTML = screens[route]();
+  for (const a of document.querySelectorAll('nav a')) a.toggleAttribute('aria-current', a.hash === `#${route}`);
+  $('#today').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  drawTimer();
+}
+
+// ---------- folhas (formulários) ----------
+
+function stopListening() {
+  cancelListen?.();
+  cancelListen = null;
+  $('#mic').classList.remove('on');
+}
+
+function openSheet(html) {
+  sheet.innerHTML = `<button class="close" data-act="close" aria-label="Fechar">×</button>${html}`;
+  if (!sheet.open) sheet.showModal();
+}
+
+sheet.addEventListener('close', stopListening);
+
+function form(title, fields, onSave, extra = '') {
+  openSheet(`<h2>${title}</h2><form>${fields}<button class="primary" type="submit">Salvar</button></form>${extra}`);
+  $('form', sheet).addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (onSave(Object.fromEntries(new FormData(ev.target))) !== false) {
+      sheet.close();
+      render();
+    }
+  });
+}
+
+function expenseForm(e, heard) {
+  const isSaved = state.expenses.some((x) => x.id === e.id);
+  form(isSaved ? 'Editar gasto' : 'Novo gasto', `
+    ${heard ? `<p class="heard">“${esc(heard)}”</p>` : ''}
+    <label>Valor (R$)<input name="value" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${e.cents ? (e.cents / 100).toFixed(2) : ''}"></label>
+    <label>Categoria<select name="categoryId">${state.categories.map((c) => `<option value="${c.id}" ${c.id === e.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <label>Descrição<input name="description" maxlength="200" value="${esc(e.description)}"></label>
+    <label>Data<input name="date" type="date" required value="${e.date}"></label>`,
+  (v) => {
+    const cents = Math.round(Number(v.value) * 100);
+    if (!(cents > 0)) return false;
+    upsert('expenses', { id: e.id, cents, categoryId: v.categoryId, description: v.description.trim() || catName(v.categoryId), date: v.date });
+    month = v.date.slice(0, 7);
+    toast('Gasto salvo.');
+  },
+  isSaved ? `<button class="danger" data-act="delete" data-list="expenses" data-id="${e.id}">Excluir</button>` : '');
+}
+
+function eventForm(e, heard) {
+  const saved = state.events.find((x) => x.id === e.id);
+  form(saved ? 'Editar compromisso' : 'Novo compromisso', `
+    ${heard ? `<p class="heard">“${esc(heard)}”</p>` : ''}
+    <label>O quê<input name="title" maxlength="200" required value="${esc(e.title)}"></label>
+    <label>Data<input name="date" type="date" required value="${e.date}"></label>
+    <label>Horário (opcional)<input name="time" type="time" value="${e.time || ''}"></label>`,
+  (v) => {
+    const item = { id: e.id, title: v.title.trim() || 'Compromisso', date: v.date, time: v.time || null, fired: [] };
+    const moved = !saved || saved.date !== item.date || saved.time !== item.time;
+    item.fired = moved ? pastLeads(item, state.leads) : saved.fired;
+    upsert('events', item);
+    askNotifications();
+    // Oferece o alarme garantido logo após salvar.
+    setTimeout(() => openSheet(`<h2>Salvo ✓</h2>
+      <p><b>${esc(item.title)}</b><br>${day(item.date, { weekday: 'long', day: 'numeric', month: 'long' })}${item.time ? ` às ${item.time}` : ''}</p>
+      <p class="note">Para o celular avisar mesmo com o Lifing fechado, salve também na sua agenda.</p>
+      <a class="button primary" target="_blank" rel="noopener" href="${calendarLink(item)}">Salvar na Google Agenda</a>`));
+  },
+  saved ? `<a class="button" target="_blank" rel="noopener" href="${calendarLink(saved)}">Salvar na Google Agenda</a>
+    <button class="danger" data-act="delete" data-list="events" data-id="${e.id}">Excluir</button>` : '');
+}
+
+function categoriesSheet() {
+  openSheet(`<h2>Categorias</h2>
+    <ul class="chips">${state.categories.map((c) => `<li>${esc(c.name)}${c.id.startsWith('c-') ? `<button data-act="del-category" data-id="${c.id}" aria-label="Excluir ${esc(c.name)}">×</button>` : ''}</li>`).join('')}</ul>
+    <form><label>Nova categoria<input name="name" maxlength="40" required></label><button class="primary">Criar</button></form>`);
+  $('form', sheet).addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const name = new FormData(ev.target).get('name').trim();
+    if (!name) return;
+    createCategory(name);
+    categoriesSheet();
+  });
+}
+
+function createCategory(name) {
+  const { category, created } = addCategory(name);
+  toast(created ? `Categoria “${category.name}” criada.` : `A categoria “${category.name}” já existe.`);
+  render();
+}
+
+function settingsSheet() {
+  openSheet(`<h2>Ajustes e backup</h2>
+    <p class="note">Seus dados ficam apenas neste aparelho. Limpar os dados do navegador apaga tudo, então baixe um backup de vez em quando.</p>
+    <div class="row"><button data-act="export">Baixar backup</button><label class="button">Restaurar<input type="file" id="import" accept="application/json,.json" hidden></label></div>
+    ${notifyButton()}`);
+  $('#import', sheet).addEventListener('change', async (ev) => {
+    try {
+      const data = JSON.parse(await ev.target.files[0].text());
+      if (!Array.isArray(data.expenses) || !Array.isArray(data.events)) throw new Error('formato');
+      if (!confirm('Substituir os dados atuais pelo backup?')) return;
+      replaceState(data);
+      sheet.close();
+      render();
+      toast('Backup restaurado.');
+    } catch {
+      toast('Esse arquivo não é um backup do Lifing.');
+    }
+  });
+}
+
+// ---------- voz ----------
+
+function handleText(text) {
+  const cmd = parseCommand(text, { categories: state.categories });
+  if (cmd.type === 'category') {
+    sheet.close();
+    createCategory(cmd.name);
+  } else if (cmd.type === 'expense') {
+    expenseForm({ id: uid(), ...cmd }, text);
+  } else if (cmd.type === 'event') {
+    eventForm({ id: uid(), ...cmd }, text);
+  } else if (cmd.type === 'reading') {
+    sheet.close();
+    location.hash = 'leitura';
+    startTimer();
+  } else {
+    commandSheet('Não entendi. Tente “gastei 30 na farmácia” ou “reunião sexta às 14h”.', text);
+  }
+}
+
+function commandSheet(message, text = '') {
+  openSheet(`<h2 id="status">${esc(message)}</h2>
+    <form><input name="text" placeholder="ou escreva aqui" value="${esc(text)}" autocomplete="off" aria-label="Comando">
+    <button class="primary">Enviar</button></form>
+    ${voiceSupported ? '<button data-act="listen">🎙 Falar de novo</button>' : ''}`);
+  $('form', sheet).addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    stopListening();
+    handleText(new FormData(ev.target).get('text'));
+  });
+}
+
+function startListening() {
+  stopListening();
+  if (!voiceSupported) {
+    commandSheet('Este navegador não reconhece voz. Use o Chrome, ou escreva:');
+    return;
+  }
+  commandSheet('Ouvindo…');
+  $('#mic').classList.add('on');
+  const input = () => $('input[name=text]', sheet);
+  try {
+    cancelListen = listen({
+      onPartial: (t) => input() && (input().value = t),
+      onFinal: handleText,
+      onError: (msg) => ($('#status', sheet).textContent = msg),
+      onEnd: () => {
+        $('#mic').classList.remove('on');
+        if ($('#status', sheet)?.textContent === 'Ouvindo…') $('#status', sheet).textContent = 'Fale ou escreva um comando';
+      },
+    });
+  } catch {
+    stopListening();
+    $('#status', sheet).textContent = 'Não consegui abrir o microfone. Escreva o comando:';
+  }
+}
+
+// ---------- leitura ----------
+
+let wakeLock = null;
+let audio = null;
+
+const secondsLeft = () => {
+  const t = state.reading.timer;
+  if (!t) return state.reading.goal * 60;
+  return t.endsAt ? Math.max(0, Math.round((t.endsAt - Date.now()) / 1000)) : t.left;
+};
+
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock) {
+      wakeLock = await navigator.wakeLock?.request('screen');
+      wakeLock?.addEventListener('release', () => (wakeLock = null));
+    } else if (!on) await wakeLock?.release();
+  } catch { /* economia de bateria pode negar; o timer segue normal */ }
+}
+
+function startTimer() {
+  const t = state.reading.timer;
+  const left = t ? t.left : state.reading.goal * 60;
+  if (t?.endsAt) return;
+  state.reading.timer = { total: t?.total ?? left, left, endsAt: Date.now() + left * 1000 };
+  save();
+  audio ??= window.AudioContext ? new AudioContext() : null; // precisa nascer de um toque
+  audio?.resume();
+  keepAwake(true);
+  askNotifications();
+  render();
+}
+
+function creditReading(finished) {
+  const t = state.reading.timer;
+  const minutes = (t.total - (finished ? 0 : secondsLeft())) / 60;
+  if (minutes >= 1) {
+    const key = isoDate(new Date(finished && t.endsAt ? t.endsAt : Date.now()));
+    state.reading.log[key] = (state.reading.log[key] || 0) + minutes;
+  }
+  state.reading.timer = null;
+  save();
+  keepAwake(false);
+}
+
+function beep() {
+  if (!audio) return;
+  [0, 0.35, 0.7].forEach((at, i) => {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = [523, 659, 784][i];
+    gain.gain.setValueAtTime(0.2, audio.currentTime + at);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + at + 0.6);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(audio.currentTime + at);
+    osc.stop(audio.currentTime + at + 0.6);
+  });
+}
+
+function drawTimer() {
+  const clock = $('#clock');
+  if (!clock) return;
+  const left = secondsLeft();
+  const total = state.reading.timer?.total ?? left;
+  clock.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+  $('#ring').style.setProperty('--done', `${(1 - left / total) * 100}%`);
+}
+
+function tickTimer() {
+  if (!state.reading.timer?.endsAt) return;
+  if (secondsLeft() > 0) return drawTimer();
+  creditReading(true);
+  beep();
+  navigator.vibrate?.([300, 150, 300]);
+  notify('Leitura concluída 🌌', 'Muito bem! Você terminou sua leitura.', 'leitura');
+  render();
+}
+
+// ---------- notificações ----------
+
+function askNotifications() {
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(render);
+}
+
+async function notify(title, body, tag) {
+  toast(`${title} — ${body}`);
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const reg = await navigator.serviceWorker?.getRegistration();
+  reg?.showNotification(title, { body, tag, icon: 'icons/icon-192.png', badge: 'icons/badge.png', vibrate: [200, 100, 200] });
+}
+
+function checkReminders() {
+  const due = dueEvents(state.events, state.leads);
+  for (const e of due) notify(e.title, `${day(e.date, { weekday: 'long', day: 'numeric', month: 'long' })}${e.time ? ` às ${e.time}` : ''}`, e.id);
+  const reading = readingDue(state.reading);
+  if (reading) {
+    state.reading.lastReminder = today();
+    notify('Hora de ler 📖', `Pare um pouco: ${state.reading.goal} minutos de leitura.`, 'leitura');
+  }
+  if (due.length || reading) save();
+}
+
+// ---------- eventos de interface ----------
+
+const actions = {
+  listen: startListening,
+  close: () => sheet.close(),
+  settings: settingsSheet,
+  categories: categoriesSheet,
+  notify: () => Notification.requestPermission().then(() => { sheet.close(); render(); }),
+  month: (el) => {
+    const [y, m] = month.split('-').map(Number);
+    month = isoDate(new Date(y, m - 1 + Number(el.dataset.step), 1)).slice(0, 7);
+    render();
+  },
+  'goto-month': (el) => { month = el.dataset.month; render(); },
+  'new-expense': () => expenseForm({ id: uid(), categoryId: 'outros', description: '', date: today() }),
+  'edit-expense': (el) => expenseForm(state.expenses.find((e) => e.id === el.dataset.id)),
+  'new-event': () => eventForm({ id: uid(), title: '', date: today(), time: null }),
+  'edit-event': (el) => eventForm(state.events.find((e) => e.id === el.dataset.id)),
+  delete: (el) => {
+    if (!confirm('Excluir?')) return;
+    remove(el.dataset.list, el.dataset.id);
+    sheet.close();
+    render();
+  },
+  'del-category': (el) => {
+    if (!confirm('Excluir a categoria? Os gastos dela vão para “Outros”.')) return;
+    for (const e of state.expenses) if (e.categoryId === el.dataset.id) e.categoryId = 'outros';
+    remove('categories', el.dataset.id);
+    categoriesSheet();
+    render();
+  },
+  start: startTimer,
+  pause: () => {
+    const t = state.reading.timer;
+    state.reading.timer = { total: t.total, left: secondsLeft(), endsAt: null };
+    save();
+    keepAwake(false);
+    render();
+  },
+  stop: () => { creditReading(false); render(); },
+  export: () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+    a.download = `lifing-backup-${today()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+};
+
+document.addEventListener('click', (ev) => {
+  const el = ev.target.closest('[data-act]');
+  if (el) actions[el.dataset.act]?.(el);
+});
+
+view.addEventListener('change', (ev) => {
+  const { set, lead } = ev.target.dataset;
+  if (lead) {
+    const l = Number(lead);
+    state.leads = state.leads.filter((x) => x !== l);
+    if (ev.target.checked) state.leads.push(l);
+    // Não dispara em massa avisos de horários que já passaram.
+    for (const e of state.events) e.fired = [...new Set([...e.fired, ...pastLeads(e, [l])])];
+  } else if (set === 'remind') {
+    state.reading.remind = ev.target.checked;
+    if (ev.target.checked) askNotifications();
+  } else if (set === 'time' && ev.target.value) {
+    state.reading.time = ev.target.value;
+    state.reading.lastReminder = null;
+  } else if (set === 'goal') {
+    state.reading.goal = Math.min(180, Math.max(1, Math.round(Number(ev.target.value)) || 30));
+  } else return;
+  save();
+  render();
+});
+
+$('#mic').addEventListener('click', startListening);
+window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+window.addEventListener('storage', () => { reload(); render(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (state.reading.timer?.endsAt) keepAwake(true);
+  tickTimer();
+  checkReminders();
+  if (!sheet.open) render();
+});
+
+setInterval(tickTimer, 1000);
+setInterval(checkReminders, 30000);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+navigator.storage?.persist?.();
+render();
+tickTimer();
+checkReminders();
