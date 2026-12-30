@@ -4,13 +4,15 @@ import { eventDate, leadLabel, pastLeads, dueEvents, readingDue, streak, calenda
 import { KINDS, kindOf, totals, fallbackCategory, slices } from './money.js';
 import { initTreino, treinoScreen, treinoActions, workoutCommand, setExercise, setGroup, showWorkoutDay } from './treino.js';
 import { initLeitura, diaryCards, leituraActions, pagesForm, startHighlight } from './leitura.js';
-import { METHODS, MOVES, needsMethod, balances, openBill } from './wallet.js';
+import { METHODS, MOVES, needsMethod, balances, openBill, moodOf } from './wallet.js';
+import { updateFada, flyFada } from './fada.js';
 import { listen, voiceSupported } from './voice.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $('#view');
 const sheet = $('#sheet');
 const menu = $('#menu');
+const fada = $('#fada');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const catName = (id) => state.categories.find((c) => c.id === id)?.name || 'Outros';
@@ -294,6 +296,7 @@ function render() {
   for (const a of document.querySelectorAll('nav a')) a.toggleAttribute('aria-current', a.hash === `#${route}`);
   $('#today').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   drawTimer();
+  updateFada(fada, moodOf(state.wallet, state.expenses, state.categories, today().slice(0, 7)), state.fada);
 }
 
 // ---------- folhas (formulários) ----------
@@ -409,9 +412,15 @@ function createCategory(name, kind) {
 function settingsSheet() {
   openSheet(`<h2>Ajustes e backup</h2>
     <p class="note">Seus dados ficam apenas neste aparelho. Limpar os dados do navegador apaga tudo, então baixe um backup de vez em quando.</p>
+    <label class="check"><input type="checkbox" id="show-fada" ${state.fada ? 'checked' : ''}> Mostrar a fada</label>
     <div class="row"><button data-act="categories">O que conta como entrada e saída</button></div>
     <div class="row"><button data-act="export">Baixar backup</button><label class="button">Restaurar<input type="file" id="import" accept="application/json,.json" hidden></label></div>
     ${notifyButton()}`);
+  $('#show-fada', sheet).addEventListener('change', (ev) => {
+    state.fada = ev.target.checked;
+    save();
+    render();
+  });
   $('#import', sheet).addEventListener('change', async (ev) => {
     try {
       const data = JSON.parse(await ev.target.files[0].text());
@@ -734,6 +743,7 @@ window.addEventListener('hashchange', () => {
   view.classList.remove('enter');
   void view.offsetWidth; // reinicia a animação em trocas seguidas
   view.classList.add('enter');
+  flyFada(fada);
 });
 window.addEventListener('storage', () => { reload(); render(); });
 document.addEventListener('visibilitychange', () => {

@@ -1,6 +1,6 @@
 // Rede primeiro (para receber atualizações), cache como reserva para uso sem internet.
-const CACHE = 'lifing-v8';
-const FILES = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/parser.js', 'js/store.js', 'js/reminders.js', 'js/voice.js', 'js/money.js', 'js/workout.js', 'js/treino.js', 'js/wallet.js', 'js/reading.js', 'js/leitura.js',
+const CACHE = 'lifing-v9';
+const FILES = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/parser.js', 'js/store.js', 'js/reminders.js', 'js/voice.js', 'js/money.js', 'js/workout.js', 'js/treino.js', 'js/wallet.js', 'js/reading.js', 'js/leitura.js', 'js/fada.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 self.addEventListener('install', (e) => {

@@ -10,6 +10,7 @@ Dashboard pessoal controlado por voz, em português, feito para o celular (PWA).
 - **Agenda por voz:** “consulta dia 10 às 15h”, “reunião sexta às 14h30”.
 - **Leitura:** “começar leitura”, timer de 30 minutos, lembrete diário, “li Dom Casmurro da página 10 à 25” e grifos com página (o timer pausa enquanto você anota).
 - **Dinheiro e cartão:** “gastei 80 no mercado no cartão de débito”, “saquei 200”, “depositei 100”, “paguei a fatura”. Saldos em dinheiro e virtual.
+- **Fada:** acompanha a troca de telas e fica feliz ou triste conforme o saldo. Dá para escondê-la em Ajustes.
 - **Treino por dia:** a semana em blocos (“Segunda · Peito”); “hoje é treino de costas” troca o grupo.
 
 Todo comando mostra o que foi entendido antes de salvar.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCommand, DEFAULT_CATEGORIES as cats } from '../app/js/parser.js';
-import { balances, openBill } from '../app/js/wallet.js';
+import { balances, openBill, moodOf } from '../app/js/wallet.js';
 import { muscleOf, dayGroup } from '../app/js/workout.js';
 import { pagesRead } from '../app/js/reading.js';
 
@@ -57,4 +57,17 @@ test('grupo muscular', () => {
   const w = [{ type: 'strength', date: '2026-12-28', name: 'Supino' }];
   assert.equal(dayGroup('2026-12-28', w, {}), 'Peito');
   assert.equal(dayGroup('2026-12-28', w, { '2026-12-28': 'Costas' }), 'Costas');
+});
+
+test('humor da fada', () => {
+  const mv = (categoryId, cents, method = 'debito') => ({ categoryId, cents, method, date: '2026-12-30', at: 10 });
+  const mood = (wallet, list) => moodOf(wallet, list, cats, '2026-12');
+  const wallet = { dinheiro: 0, virtual: 1000, date: '2026-12-30', at: 5 };
+  assert.equal(mood(null, []), 'tranquila');
+  assert.equal(mood(null, [mv('salario', 100)]), 'feliz');
+  assert.equal(mood(null, [mv('mercado', 100)]), 'triste');
+  assert.equal(mood(wallet, []), 'feliz');
+  assert.equal(mood(wallet, [mv('mercado', 2000)]), 'triste');
+  assert.equal(mood(wallet, [mv('mercado', 2000, 'credito')]), 'triste');
+  assert.equal(mood(wallet, [mv('mercado', 1000)]), 'tranquila');
 });
