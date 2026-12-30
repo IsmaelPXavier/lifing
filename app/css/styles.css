@@ -194,10 +194,9 @@ header { padding-right: 84px; min-height: 100px; }
 /* Margens iguais no topo e na lateral, para ficar centralizado no canto. */
 #pet {
   position: fixed; z-index: 2; top: calc(12px + env(safe-area-inset-top)); right: max(12px, calc(50% - 280px));
-  width: 80px; height: 80px; min-height: 0; padding: 0; border: 0; background: none; transition: width .2s, height .2s;
+  width: 80px; height: 80px; min-height: 0; padding: 0; border: 0; background: none;
 }
 #pet img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
-#pet.mini { width: 50px; height: 50px; }
 #pet[data-pose=feliz] img { animation: jump .8s ease-in-out infinite; transform-origin: bottom; }
 @keyframes jump { 40% { transform: translateY(-11px) scaleY(1.04); } 70% { transform: translateY(0) scale(1.05, .92); } }
 #pet[data-pose^=meio] img { animation: react .45s ease-out; transform-origin: bottom; }
