@@ -1,7 +1,7 @@
 // Dinheiro físico e virtual (conta, Pix e cartões). Sem DOM.
 import { kindOf, totals } from './money.js';
 
-export const METHODS = { dinheiro: 'Dinheiro', debito: 'Débito ou Pix', credito: 'Cartão de crédito' };
+export const METHODS = { dinheiro: 'Dinheiro', debito: 'Pix ou débito (banco)', credito: 'Cartão de crédito' };
 // Trocas entre os saldos: não são gasto nem receita.
 export const MOVES = ['saque', 'deposito', 'fatura'];
 
@@ -31,6 +31,9 @@ export function balances(wallet, movements, categories) {
   }
   return b;
 }
+
+// Quanto sobrou (ou faltou) em dinheiro e no banco só com os lançamentos da lista.
+export const flow = (movements, categories) => balances({ dinheiro: 0, virtual: 0, date: '', at: 0 }, movements, categories);
 
 // Humor do mascote: saldos (menos a fatura) ou, sem saldo inicial, o resultado do mês.
 export function moodOf(wallet, movements, categories, month) {

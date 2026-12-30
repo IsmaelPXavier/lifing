@@ -212,6 +212,30 @@ header { padding-right: 84px; min-height: 100px; }
   position: fixed; z-index: 3; top: calc(98px + env(safe-area-inset-top)); right: max(12px, calc(50% - 280px)); max-width: 220px;
   padding: 10px 14px; border-radius: 16px 4px 16px 16px; background: var(--ink); color: #04201a; font-size: .9rem; font-weight: 600;
 }
+/* resumo do mês */
+.free { background: linear-gradient(135deg, var(--aurora), var(--teal) 60%, var(--violet)); color: #04130d; border: 0; padding: 22px 18px; }
+.free strong { font-size: 2.4rem; }
+.sum h2 { display: inline-block; vertical-align: middle; margin: 0 0 0 10px; color: var(--ink-2); }
+.sum strong { display: block; margin-top: 8px; font-size: 1.8rem; }
+.sum p { margin: 4px 0 0; }
+.badge { display: inline-grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: var(--moss-800); border: 1px solid var(--line); font-size: 1.3rem; vertical-align: middle; }
+/* cadastros */
+.registry { list-style: none; margin: 0; padding: 0; }
+.registry li { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.registry li + li { border-top: 1px solid var(--line); }
+.registry .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.registry button { width: 44px; min-height: 44px; padding: 0; flex: none; }
+.chip { display: block; font-weight: 400; color: var(--ink-2); }
+.chip.over { color: #ffb4a8; }
+.icons { margin-bottom: 12px; color: var(--ink-2); }
+.icons summary { cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 46px; }
+.icons div { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px; margin: 6px 0; }
+.icons div label { margin: 0; position: relative; }
+.icons div input { position: absolute; opacity: 0; width: 1px; min-height: 0; }
+.icons div span { display: grid; place-items: center; height: 46px; border-radius: 12px; font-size: 1.4rem; cursor: pointer; border: 2px solid transparent; }
+.icons div input:checked + span { border-color: var(--aurora); background: var(--moss-800); }
+.icons div input:focus-visible + span { outline: 2px solid var(--teal); }
+
 #toast {
   position: fixed; z-index: 3; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top)); max-width: 528px; margin: auto;
   padding: 12px 16px; border-radius: 14px; background: #146444; border: 1px solid var(--aurora);

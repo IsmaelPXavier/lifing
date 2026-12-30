@@ -1,10 +1,10 @@
 import { parseCommand, isoDate } from './parser.js';
-import { state, save, reload, replaceState, uid, upsert, remove, addCategory } from './store.js';
+import { state, save, reload, replaceState, uid, upsert, remove, addCategory, FIXED } from './store.js';
 import { eventDate, leadLabel, pastLeads, dueEvents, readingDue, streak, calendarLink, weekDays, monthWeeks, shiftDate } from './reminders.js';
 import { KINDS, kindOf, totals, fallbackCategory, slices } from './money.js';
 import { initTreino, treinoScreen, treinoActions, workoutCommand, setExercise, setGroup, showWorkoutDay } from './treino.js';
 import { initLeitura, diaryCards, leituraActions, pagesForm, startHighlight } from './leitura.js';
-import { METHODS, MOVES, needsMethod, balances, openBill, moodOf } from './wallet.js';
+import { METHODS, MOVES, needsMethod, balances, openBill, moodOf, flow } from './wallet.js';
 import { updateMascot, animateMascot, explainMascot, replayMascot } from './mascote.js';
 import { listen, voiceSupported } from './voice.js';
 
@@ -16,6 +16,8 @@ const pet = $('#pet');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const catName = (id) => state.categories.find((c) => c.id === id)?.name || 'Outros';
+const catIcon = (id) => state.categories.find((c) => c.id === id)?.icon || '📦';
+const badge = (emoji) => `<span class="badge" aria-hidden="true">${esc(emoji)}</span>`;
 const day = (iso, opts) => {
   const text = new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', opts || { day: '2-digit', month: 'short' });
   return opts ? text : text.replace(' de ', ' ').replace('.', '');
@@ -94,8 +96,8 @@ const expenseItem = (e) => {
   const sign = kind === 'entrada' ? '+ ' : kind === 'ignorar' ? '' : '− ';
   return `
   <li><button data-act="edit-expense" data-id="${e.id}">
-    <span class="date">${day(e.date)}</span>
-    <span class="grow">${esc(e.description)}<small>${esc(catName(e.categoryId))}${e.method ? ` · ${METHODS[e.method]}` : ''}${kind === 'ignorar' ? ' · não conta' : ''}</small></span>
+    ${badge(e.icon || catIcon(e.categoryId))}
+    <span class="grow">${esc(e.description)}<small>${day(e.date)} · ${esc(catName(e.categoryId))}${e.method ? ` · ${METHODS[e.method]}` : ''}${kind === 'ignorar' ? ' · não conta' : ''}</small></span>
     <b class="${kind}">${sign}${money(e.cents)}</b>
   </button></li>`;
 };
@@ -125,12 +127,22 @@ function pie(byCat, total) {
       <div><small>${chosen ? esc(catName(chosen[0])) : 'Total gasto'}</small><strong>${money(chosen ? chosen[1] : total)}</strong>${chosen ? `<small>${pct(chosen[1])}</small>` : ''}</div>
     </div>
     <ul class="legend">${byCat.map(([id, v], i) => `<li><button data-act="slice" data-id="${id}" aria-pressed="${id === slice}">
-      <i style="background:${PIE[i] || REST}"></i><span>${esc(catName(id))}</span><b>${money(v)}</b><em>${pct(v)}</em></button></li>`).join('')}</ul>
+      <i style="background:${PIE[i] || REST}"></i><span>${esc(catIcon(id))} ${esc(catName(id))}</span><b>${money(v)}</b><em>${pct(v)}</em></button></li>`).join('')}</ul>
     ${byCat.length > 6 ? '<p class="note">As categorias em cinza aparecem juntas no gráfico, como “Demais”.</p>' : ''}`;
 }
 
 const screens = {
   treino: treinoScreen,
+
+  cadastros() {
+    const list = state.categories.filter((c) => !MOVES.includes(c.id));
+    return `
+      <div class="row"><button class="primary" data-act="new-category">＋ Adicionar</button></div>
+      ${Object.entries(GROUPS).map(([kind, label]) => {
+        const items = list.filter((c) => c.kind === kind);
+        return items.length ? `<section class="card"><h2>${label}</h2><ul class="registry">${items.map(categoryItem).join('')}</ul></section>` : '';
+      }).join('')}`;
+  },
 
   inicio() {
     const read = Math.floor(state.reading.log[today()] || 0);
@@ -169,16 +181,7 @@ const screens = {
         <button data-act="month" data-step="1" aria-label="Próximo mês">›</button>
       </div>
       ${introCard()}
-      ${walletCard()}
-      <section class="card"><h2>Resumo do mês</h2>
-        <table>
-          <tr><th scope="row">Entradas</th><td class="entrada">${money(t.entradas)}</td></tr>
-          <tr><th scope="row">Saídas</th><td>${money(t.saidas)}</td></tr>
-          <tr class="sub"><th scope="row">↳ Total gasto</th><td>${money(t.gasto)}</td></tr>
-          <tr class="balance"><th scope="row">Resultado do mês</th><td class="${t.saldo < 0 ? 'negative' : 'entrada'}">${money(t.saldo)}</td></tr>
-        </table>
-        <div class="row"><button data-act="categories">O que conta como entrada e saída</button></div>
-      </section>
+      ${summaryCards(t)}
       <section class="card"><h2>Gastos por categoria</h2>
         ${pie(byCat, total)}
       </section>
@@ -254,18 +257,27 @@ function notifyButton() {
   return '<button class="primary" data-act="notify">Permitir notificações</button>';
 }
 
-function walletCard() {
-  const b = balances(state.wallet, state.expenses, state.categories);
+const signed = (v) => (v < 0 ? 'negative' : '');
+const statCard = (emoji, label, value, note = '', cls = signed(value)) => `
+  <section class="card sum">${badge(emoji)}<h2>${label}</h2><strong class="${cls}">${money(value)}</strong>${note ? `<p class="note">${note}</p>` : ''}</section>`;
+
+// No mês atual mostra o que há em cada saldo; nos outros, o que sobrou ou faltou no mês.
+function summaryCards(t) {
+  const current = month === today().slice(0, 7);
+  const now = current ? balances(state.wallet, state.expenses, state.categories) : null;
+  const b = now || flow(monthExpenses(month), state.categories);
   const bill = openBill(state.expenses, state.categories);
-  return `<section class="card"><h2>Saldos</h2>
-    ${b ? `<table>
-      <tr><th scope="row">💵 Dinheiro</th><td class="${b.dinheiro < 0 ? 'negative' : ''}">${money(b.dinheiro)}</td></tr>
-      <tr><th scope="row">💳 Virtual (conta e Pix)</th><td class="${b.virtual < 0 ? 'negative' : ''}">${money(b.virtual)}</td></tr>
-      <tr class="sub"><th scope="row">Fatura do cartão em aberto</th><td>${money(bill)}</td></tr>
-    </table>${b.semForma ? `<p class="note">${b.semForma} lançamento(s) sem forma de pagamento ficaram fora dos saldos.</p>` : ''}`
-    : '<p class="empty">Informe quanto você tem hoje para acompanhar os saldos.</p>'}
-    <div class="row"><button data-act="wallet">${b ? 'Ajustar saldos' : 'Informar saldo inicial'}</button><button data-act="move" data-move="saque">Saquei</button><button data-act="move" data-move="deposito">Depositei</button></div>
-  </section>`;
+  const free = b.dinheiro + b.virtual;
+  const scope = now ? 'agora' : 'no mês';
+  return `
+    <section class="card free"><h2>${now ? 'Saldo livre total' : 'Saldo livre do mês'}</h2><strong>${money(free)}</strong></section>
+    ${statCard('💵', `Físico (${now ? 'em mãos' : scope})`, b.dinheiro)}
+    ${statCard('🏦', `Virtual (banco${now ? '' : ', no mês'})`, b.virtual, current && bill ? `Fatura do cartão em aberto: ${money(bill)}` : '')}
+    ${statCard('📈', 'Receitas', t.entradas, '', 'entrada')}
+    ${statCard('📉', 'Despesas', t.gasto, t.saidas > t.gasto ? `Mais ${money(t.saidas - t.gasto)} em saídas que não são gasto` : '', '')}
+    ${current && !now ? '<p class="note">Informe o saldo inicial para ver quanto você tem agora em cada um.</p>' : ''}
+    ${b.semForma ? `<p class="note">${b.semForma} lançamento(s) sem forma de pagamento ficaram fora de Físico e Virtual.</p>` : ''}
+    <div class="row"><button data-act="wallet">${state.wallet ? 'Ajustar saldos' : 'Informar saldo inicial'}</button><button data-act="move" data-move="saque">Saquei</button><button data-act="move" data-move="deposito">Depositei</button></div>`;
 }
 
 const introCard = () => (state.introSeen || state.expenses.length ? '' : `
@@ -331,8 +343,9 @@ function expenseForm(e, heard) {
   form(isSaved ? 'Editar lançamento' : 'Novo lançamento', `
     ${heard ? `<p class="heard">“${esc(heard)}”</p>` : ''}
     <label>Valor (R$)<input name="value" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${e.cents ? (e.cents / 100).toFixed(2) : ''}"></label>
-    <label>Categoria<select name="categoryId">${Object.entries(KINDS).map(([kind, label]) => `<optgroup label="${label}">${state.categories.filter((c) => c.kind === kind).map((c) => `<option value="${c.id}" ${c.id === e.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label>Categoria<select name="categoryId">${Object.entries(KINDS).map(([kind, label]) => `<optgroup label="${label}">${state.categories.filter((c) => c.kind === kind).map((c) => `<option value="${c.id}" ${c.id === e.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <label class="method">Forma de pagamento<select name="method"><option value="">Escolha…</option>${Object.entries(METHODS).map(([v, label]) => `<option value="${v}" ${v === e.method ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+    ${iconPicker(e.icon || catIcon(e.categoryId))}
     <label>Descrição<input name="description" maxlength="200" value="${esc(e.description)}"></label>
     <label>Data<input name="date" type="date" required value="${e.date}"></label>`,
   (v) => {
@@ -340,9 +353,10 @@ function expenseForm(e, heard) {
     if (!(cents > 0)) return false;
     const method = needsMethod(state.categories, v.categoryId) ? v.method || null : null;
     state.introSeen = true;
-    upsert('expenses', { id: e.id, cents, categoryId: v.categoryId, description: v.description.trim() || catName(v.categoryId), date: v.date, method, at: e.at ?? Date.now() });
+    const own = pickedIcon(v);
+    upsert('expenses', { ...(own && own !== catIcon(v.categoryId) && { icon: own }), id: e.id, cents, categoryId: v.categoryId, description: v.description.trim() || catName(v.categoryId), date: v.date, method, at: e.at ?? Date.now() });
     month = v.date.slice(0, 7);
-    toast('Lançamento salvo.');
+    toast(overCeiling(v.categoryId, month) || 'Lançamento salvo.');
   },
   isSaved ? `<button class="danger" data-act="delete" data-list="expenses" data-id="${e.id}">Excluir</button>` : '');
   // A forma de pagamento é obrigatória em lançamentos novos, e some nas trocas entre saldos.
@@ -352,7 +366,14 @@ function expenseForm(e, heard) {
     $('.method', sheet).hidden = !needed;
     $('[name=method]', sheet).required = needed && !isSaved;
   };
-  category.addEventListener('change', update);
+  // O ícone acompanha a categoria até o usuário escolher outro.
+  let chosen = !!e.icon;
+  $('.icons', sheet).addEventListener('input', () => (chosen = true));
+  category.addEventListener('change', () => {
+    update();
+    if (!chosen) setIcon($('.icons', sheet), catIcon(category.value));
+  });
+  wireIcons($('.icons', sheet));
   update();
 }
 
@@ -382,29 +403,72 @@ function eventForm(e, heard) {
 
 const kindOptions = (current) => Object.entries(KINDS).map(([v, label]) => `<option value="${v}" ${v === current ? 'selected' : ''}>${label}</option>`).join('');
 
-function categoriesSheet() {
-  openSheet(`<h2>Entradas e saídas</h2>
-    <p class="note">Escolha como cada categoria conta. Saídas somam os gastos e as saídas que não são gasto.</p>
-    <ul class="kinds">${state.categories.filter((c) => !MOVES.includes(c.id)).map((c) => `<li>
-      <span>${esc(c.name)}</span>
-      <select data-kind="${c.id}" aria-label="Como conta: ${esc(c.name)}">${kindOptions(c.kind)}</select>
-      ${c.id.startsWith('c-') ? `<button data-act="del-category" data-id="${c.id}" aria-label="Excluir ${esc(c.name)}">×</button>` : ''}
-    </li>`).join('')}</ul>
-    <form><label>Nova categoria<input name="name" maxlength="40" required></label>
-      <label>Conta como<select name="kind">${kindOptions('gasto')}</select></label>
-      <button class="primary">Criar</button></form>`);
-  $('form', sheet).addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    const data = new FormData(ev.target);
-    const name = data.get('name').trim();
-    if (!name) return;
-    createCategory(name, data.get('kind'));
-    categoriesSheet();
-  });
+const ICONS = ['🛒', '🍽️', '🍔', '☕', '🏠', '🧾', '💡', '📱', '🚗', '⛽', '🚌', '💊', '🧘', '🏋️', '🎁', '🍿', '🎮', '✈️', '👕', '💇', '🐶', '🎓', '📚', '💼', '💰', '💸', '🐷', '🏦', '💳', '🛠️', '⛺', '👶', '🌿', '❤️', '🏷️', '📦'];
+
+function iconPicker(current) {
+  const list = ICONS.includes(current) ? ICONS : [current, ...ICONS];
+  return `<details class="icons"><summary>Ícone <span class="badge">${esc(current)}</span> <u>trocar</u></summary>
+    <div>${list.map((i) => `<label><input type="radio" name="icon" value="${esc(i)}" ${i === current ? 'checked' : ''}><span>${esc(i)}</span></label>`).join('')}</div>
+    <label class="own">Ou digite um emoji do teclado<input name="ownIcon" maxlength="16" autocomplete="off"></label>
+  </details>`;
+}
+const pickedIcon = (v) => v.ownIcon?.trim() || v.icon || '';
+const shownIcon = (box) => $('[name=ownIcon]', box).value.trim() || $('[name=icon]:checked', box)?.value || '';
+const wireIcons = (box) => box.addEventListener('input', () => ($('summary .badge', box).textContent = shownIcon(box)));
+function setIcon(box, value) {
+  const radio = [...box.querySelectorAll('[name=icon]')].find((r) => r.value === value);
+  if (radio) radio.checked = true;
+  $('summary .badge', box).textContent = value;
 }
 
-function createCategory(name, kind) {
-  const { category, created } = addCategory(name, kind);
+const monthTotal = (id, m) => sum(monthExpenses(m).filter((e) => e.categoryId === id));
+
+function overCeiling(id, m) {
+  const c = state.categories.find((x) => x.id === id);
+  if (!c?.ceiling || c.kind !== 'gasto') return '';
+  const total = monthTotal(id, m);
+  return total > c.ceiling ? `Atenção: ${c.name} passou do teto (${money(total)} de ${money(c.ceiling)}).` : '';
+}
+
+const GROUPS = { gasto: 'Gastos', entrada: 'Receitas', saida: 'Saídas que não são gasto', ignorar: 'Não contam' };
+
+function categoryItem(c) {
+  const total = c.ceiling && c.kind === 'gasto' ? monthTotal(c.id, today().slice(0, 7)) : null;
+  return `<li>${badge(c.icon)}
+    <span class="grow">${esc(c.name)}${total === null ? '' : `<small class="chip ${total > c.ceiling ? 'over' : ''}">Teto: ${money(c.ceiling)} · usado ${money(total)}</small>`}</span>
+    <button data-act="edit-category" data-id="${c.id}" aria-label="Editar ${esc(c.name)}">✎</button>
+    ${FIXED.includes(c.id) ? '' : `<button data-act="del-category" data-id="${c.id}" aria-label="Excluir ${esc(c.name)}">✕</button>`}
+  </li>`;
+}
+
+function categoryForm(c) {
+  form(c ? 'Editar cadastro' : 'Novo cadastro', `
+    <label>Nome<input name="name" maxlength="40" required value="${esc(c?.name || '')}"></label>
+    <label>Conta como<select name="kind">${kindOptions(c?.kind || 'gasto')}</select></label>
+    ${iconPicker(c?.icon || '🏷️')}
+    <label class="ceiling">Teto por mês em R$ (opcional)<input name="ceiling" type="number" inputmode="decimal" step="0.01" min="0" value="${c?.ceiling ? (c.ceiling / 100).toFixed(2) : ''}"></label>`,
+  (v) => {
+    const name = v.name.trim();
+    if (!name) return false;
+    const extra = { icon: pickedIcon(v) || '🏷️', ceiling: v.kind === 'gasto' && Number(v.ceiling) > 0 ? Math.round(Number(v.ceiling) * 100) : null };
+    if (!c) return createCategory(name, v.kind, extra);
+    if (state.categories.some((x) => x !== c && x.name.toLowerCase() === name.toLowerCase())) {
+      toast(`Já existe “${name}”.`);
+      return false;
+    }
+    Object.assign(c, { name, kind: v.kind, ...extra });
+    save();
+    toast('Cadastro salvo.');
+  });
+  const kind = $('[name=kind]', sheet);
+  const update = () => ($('.ceiling', sheet).hidden = kind.value !== 'gasto');
+  kind.addEventListener('change', update);
+  wireIcons($('.icons', sheet));
+  update();
+}
+
+function createCategory(name, kind, extra) {
+  const { category, created } = addCategory(name, kind, extra);
   toast(created ? `Categoria “${category.name}” criada.` : `A categoria “${category.name}” já existe.`);
   render();
 }
@@ -413,7 +477,6 @@ function settingsSheet() {
   openSheet(`<h2>Ajustes e backup</h2>
     <p class="note">Seus dados ficam apenas neste aparelho. Limpar os dados do navegador apaga tudo, então baixe um backup de vez em quando.</p>
     <label class="check"><input type="checkbox" id="show-pet" ${state.mascot ? 'checked' : ''}> Mostrar o hamster</label>
-    <div class="row"><button data-act="categories">O que conta como entrada e saída</button></div>
     <div class="row"><button data-act="export">Baixar backup</button><label class="button">Restaurar<input type="file" id="import" accept="application/json,.json" hidden></label></div>
     ${notifyButton()}`);
   $('#show-pet', sheet).addEventListener('change', (ev) => {
@@ -623,7 +686,8 @@ const actions = {
   listen: startListening,
   close: () => sheet.close(),
   settings: () => { menu.close(); settingsSheet(); },
-  categories: categoriesSheet,
+  'new-category': () => categoryForm(),
+  'edit-category': (el) => categoryForm(state.categories.find((c) => c.id === el.dataset.id)),
   notify: () => Notification.requestPermission().then(() => { sheet.close(); render(); }),
   month: (el) => {
     const [y, m] = month.split('-').map(Number);
@@ -655,8 +719,8 @@ const actions = {
     const target = fallbackCategory(state.categories, removed);
     if (!confirm(`Excluir a categoria? Os lançamentos dela vão para “${catName(target)}”.`)) return;
     for (const e of state.expenses) if (e.categoryId === removed.id) e.categoryId = target;
+    if (!removed.id.startsWith('c-')) state.removed.push(removed.id);
     remove('categories', el.dataset.id);
-    categoriesSheet();
     render();
   },
   start: startTimer,
@@ -680,14 +744,6 @@ const actions = {
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
   if (el) actions[el.dataset.act]?.(el);
-});
-
-sheet.addEventListener('change', (ev) => {
-  const category = state.categories.find((c) => c.id === ev.target.dataset.kind);
-  if (!category) return;
-  category.kind = ev.target.value;
-  save();
-  render();
 });
 
 view.addEventListener('change', (ev) => {
