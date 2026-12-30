@@ -10,7 +10,7 @@ Dashboard pessoal controlado por voz, em português, feito para o celular (PWA).
 - **Agenda por voz:** “consulta dia 10 às 15h”, “reunião sexta às 14h30”.
 - **Leitura:** “começar leitura”, timer de 30 minutos, lembrete diário, “li Dom Casmurro da página 10 à 25” e grifos com página (o timer pausa enquanto você anota).
 - **Dinheiro e cartão:** “gastei 80 no mercado no cartão de débito”, “saquei 200”, “depositei 100”, “paguei a fatura”. Saldos em dinheiro e virtual.
-- **Hamster:** fica no canto (toque nele para saber o motivo), fica feliz, tranquilo ou triste conforme o saldo e, a cada troca de tela, sai andando para um lado e volta pelo outro. Dá para escondê-lo em Ajustes.
+- **Hamster:** fica no canto (toque nele para saber o motivo), fica feliz, tranquilo ou triste conforme o saldo e, a cada troca de tela, volta à cara neutra e reage de novo. Dá para escondê-lo em Ajustes.
 - **Treino por dia:** a semana em blocos (“Segunda · Peito”); “hoje é treino de costas” troca o grupo.
 
 Todo comando mostra o que foi entendido antes de salvar.

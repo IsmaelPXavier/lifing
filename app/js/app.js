@@ -5,7 +5,7 @@ import { KINDS, kindOf, totals, fallbackCategory, slices } from './money.js';
 import { initTreino, treinoScreen, treinoActions, workoutCommand, setExercise, setGroup, showWorkoutDay } from './treino.js';
 import { initLeitura, diaryCards, leituraActions, pagesForm, startHighlight } from './leitura.js';
 import { METHODS, MOVES, needsMethod, balances, openBill, moodOf } from './wallet.js';
-import { updateMascot, walkMascot, animateMascot, explainMascot, replayMascot } from './mascote.js';
+import { updateMascot, animateMascot, explainMascot, replayMascot } from './mascote.js';
 import { listen, voiceSupported } from './voice.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -751,7 +751,7 @@ window.addEventListener('hashchange', () => {
   void view.offsetWidth; // reinicia a animação em trocas seguidas
   view.classList.add('enter');
   pet.classList.remove('mini');
-  walkMascot(pet);
+  replayMascot(pet); // volta ao neutro e reage de novo
 });
 window.addEventListener('storage', () => { reload(); render(); });
 document.addEventListener('visibilitychange', () => {
