@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCommand, wordsToDigits, DEFAULT_CATEGORIES } from '../app/js/parser.js';
 import { dueEvents, pastLeads, readingDue, streak, calendarLink, weekDays, monthWeeks, shiftDate } from '../app/js/reminders.js';
-import { totals, fallbackCategory } from '../app/js/money.js';
+import { totals, fallbackCategory, slices } from '../app/js/money.js';
 
 const now = new Date(2026, 11, 30, 10, 0); // quarta, 30/12/2026
 const p = (text, categories) => parseCommand(text, { now, categories });
@@ -112,4 +112,12 @@ test('totais do mês', () => {
   const m = [['salario', 300000], ['mercado', 8000], ['poupanca', 20000], ['transferencias', 50000]].map(([categoryId, cents]) => ({ categoryId, cents }));
   assert.deepEqual(totals(m, DEFAULT_CATEGORIES), { entradas: 300000, saidas: 28000, gasto: 8000, saldo: 272000 });
   assert.equal(fallbackCategory(DEFAULT_CATEGORIES, { id: 'c-x', kind: 'entrada' }), 'outras-entradas');
+});
+
+test('fatias da pizza', () => {
+  const data = [70, 60, 50, 40, 30, 20, 10].map((v, i) => [`c${i}`, v]);
+  assert.equal(slices(data).length, 6);
+  assert.deepEqual(slices(data)[5], { id: null, cents: 30, rest: true });
+  assert.equal(slices(data.slice(0, 6))[5].id, 'c5');
+  assert.equal(slices(data.slice(0, 2)).length, 2);
 });

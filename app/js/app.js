@@ -1,7 +1,7 @@
 import { parseCommand, isoDate } from './parser.js';
 import { state, save, reload, replaceState, uid, upsert, remove, addCategory } from './store.js';
 import { eventDate, leadLabel, pastLeads, dueEvents, readingDue, streak, calendarLink, weekDays, monthWeeks, shiftDate } from './reminders.js';
-import { KINDS, kindOf, totals, fallbackCategory } from './money.js';
+import { KINDS, kindOf, totals, fallbackCategory, slices } from './money.js';
 import { listen, voiceSupported } from './voice.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -18,6 +18,7 @@ const day = (iso, opts) => {
 const today = () => isoDate(new Date());
 
 let month = today().slice(0, 7);
+let slice = null; // categoria destacada na pizza
 let agendaMode = 'semana';
 let selected = today(); // dia em foco na tela de compromissos
 let cancelListen = null;
@@ -94,6 +95,35 @@ const expenseItem = (e) => {
   </button></li>`;
 };
 
+// Cores validadas para daltonismo sobre o cartão verde escuro; o cinza é o "Demais".
+const PIE = ['#338ced', '#d28e05', '#e24d8b', '#9887ef', '#e76624'];
+const REST = '#8c9a92';
+
+function pie(byCat, total) {
+  if (!byCat.length) return '<p class="empty">Nenhum gasto neste mês.</p>';
+  const parts = slices(byCat);
+  const pct = (v) => `${((v / total) * 100).toLocaleString('pt-BR', { maximumFractionDigits: v / total < 0.01 ? 1 : 0 })}%`;
+  const chosen = byCat.find(([id]) => id === slice);
+  let start = 0;
+  const arcs = parts.map((p, i) => {
+    const size = (p.cents / total) * 100;
+    const length = parts.length > 1 ? Math.max(0.3, size - 0.7) : 100; // espaço entre fatias
+    const name = p.id ? catName(p.id) : 'Demais';
+    const arc = `<circle r="40" cx="50" cy="50" pathLength="100" stroke="${p.rest ? REST : PIE[i]}" stroke-dasharray="${length} ${100 - length}" stroke-dashoffset="${-start}"
+      ${p.id ? `data-act="slice" data-id="${p.id}"` : ''} class="${chosen && p.id !== slice ? 'dim' : ''}"><title>${esc(name)}: ${money(p.cents)} (${pct(p.cents)})</title></circle>`;
+    start += size;
+    return arc;
+  }).join('');
+  return `
+    <div class="donut">
+      <svg viewBox="0 0 100 100" role="img" aria-label="Gráfico de pizza dos gastos do mês. Os valores estão na lista abaixo."><g transform="rotate(-90 50 50)">${arcs}</g></svg>
+      <div><small>${chosen ? esc(catName(chosen[0])) : 'Total gasto'}</small><strong>${money(chosen ? chosen[1] : total)}</strong>${chosen ? `<small>${pct(chosen[1])}</small>` : ''}</div>
+    </div>
+    <ul class="legend">${byCat.map(([id, v], i) => `<li><button data-act="slice" data-id="${id}" aria-pressed="${id === slice}">
+      <i style="background:${PIE[i] || REST}"></i><span>${esc(catName(id))}</span><b>${money(v)}</b><em>${pct(v)}</em></button></li>`).join('')}</ul>
+    ${byCat.length > 6 ? '<p class="note">As categorias em cinza aparecem juntas no gráfico, como “Demais”.</p>' : ''}`;
+}
+
 const screens = {
   inicio() {
     const read = Math.floor(state.reading.log[today()] || 0);
@@ -117,7 +147,6 @@ const screens = {
     const items = monthExpenses(month).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
     const t = totals(items, state.categories);
     const byCat = Object.entries(spent(month).reduce((acc, e) => ({ ...acc, [e.categoryId]: (acc[e.categoryId] || 0) + e.cents }), {})).sort((a, b) => b[1] - a[1]);
-    const max = byCat[0]?.[1] || 1;
     const total = t.gasto;
     const [y, m] = month.split('-').map(Number);
     const history = Array.from({ length: 6 }, (_, i) => {
@@ -142,11 +171,7 @@ const screens = {
         <div class="row"><button data-act="categories">O que conta como entrada e saída</button></div>
       </section>
       <section class="card"><h2>Gastos por categoria</h2>
-        ${byCat.length ? byCat.map(([id, v]) => `
-          <div class="hbar">
-            <div><span>${esc(catName(id))}</span><span>${money(v)} · ${Math.round((v / total) * 100)}%</span></div>
-            <div class="track"><i style="width:${(v / max) * 100}%"></i></div>
-          </div>`).join('') : '<p class="empty">Nenhum gasto neste mês.</p>'}
+        ${pie(byCat, total)}
       </section>
       <section class="card"><h2>Gastos nos últimos 6 meses</h2>
         <div class="columns">${history.map((h) => `
@@ -516,6 +541,7 @@ const actions = {
     month = isoDate(new Date(y, m - 1 + Number(el.dataset.step), 1)).slice(0, 7);
     render();
   },
+  slice: (el) => { slice = slice === el.dataset.id ? null : el.dataset.id; render(); },
   'goto-month': (el) => { month = el.dataset.month; render(); },
   'new-expense': () => expenseForm({ id: uid(), categoryId: 'outros', description: '', date: today() }),
   'edit-expense': (el) => expenseForm(state.expenses.find((e) => e.id === el.dataset.id)),

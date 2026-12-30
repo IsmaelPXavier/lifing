@@ -22,3 +22,11 @@ export function fallbackCategory(categories, removed) {
   const others = categories.filter((c) => c.id !== removed.id && c.kind === removed.kind);
   return (others.find((c) => c.id === preferred[removed.kind]) || others[0])?.id ?? 'outros';
 }
+
+// Fatias da pizza: as 5 maiores e o resto somado. Recebe [[id, centavos]] já em ordem decrescente.
+export function slices(byCategory, max = 5) {
+  const top = byCategory.slice(0, max).map(([id, cents]) => ({ id, cents }));
+  const rest = byCategory.slice(max);
+  if (rest.length) top.push({ id: rest.length === 1 ? rest[0][0] : null, cents: rest.reduce((a, [, v]) => a + v, 0), rest: true });
+  return top;
+}

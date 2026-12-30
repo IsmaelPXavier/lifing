@@ -1,5 +1,5 @@
 // Rede primeiro (para receber atualizações), cache como reserva para uso sem internet.
-const CACHE = 'lifing-v4';
+const CACHE = 'lifing-v5';
 const FILES = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/parser.js', 'js/store.js', 'js/reminders.js', 'js/voice.js', 'js/money.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
