@@ -2,7 +2,7 @@
 import { isoDate, fold } from './parser.js';
 import { weekDays, shiftDate } from './reminders.js';
 import { state, uid, upsert, save } from './store.js';
-import { volume, incomplete, periods, change, trend, dayGroup, groupOf } from './workout.js';
+import { DEFAULT_SETS, defaultSets, volume, incomplete, periods, change, trend, dayGroup, groupOf } from './workout.js';
 
 let tab = 'semana';
 let date = isoDate(new Date());
@@ -173,7 +173,7 @@ export function strengthForm(entry, heard) {
     <label>Data<input name="date" type="date" required value="${entry.date}"></label>
     <table class="sets">
       <thead><tr><th>Série</th><th>Reps</th><th>Peso (kg)</th><th>Volume</th><th></th></tr></thead>
-      <tbody>${(entry.sets.length ? entry.sets : [{ reps: null, kg: null }]).map(setRow).join('')}</tbody>
+      <tbody>${(entry.sets.length ? entry.sets : Array.from({ length: DEFAULT_SETS }, () => ({ reps: null, kg: null }))).map(setRow).join('')}</tbody>
       <tfoot><tr><th scope="row">Total</th><td class="reps"></td><td></td><td class="total"></td><td></td></tr></tfoot>
     </table>
     <button type="button" class="add">+ série</button>`,
@@ -209,6 +209,17 @@ export function strengthForm(entry, heard) {
     root.querySelector('tfoot .reps').textContent = reps;
     root.querySelector('tfoot .total').textContent = `${num(total)} kg`;
   };
+  // Exercício novo com séries iguais: o que se digita na 1ª vale para as que não foram mexidas.
+  if (!saved && new Set(entry.sets.map(setText)).size <= 1) {
+    body.addEventListener('input', (ev) => {
+      const { name } = ev.target;
+      if (ev.target.closest('tr') !== body.rows[0]) return void (ev.target.dataset.own = '1');
+      for (const tr of [...body.rows].slice(1)) {
+        const input = tr.querySelector(`[name=${name}]`);
+        if (!input.dataset.own) input.value = ev.target.value;
+      }
+    });
+  }
   body.addEventListener('input', totals);
   body.addEventListener('click', (ev) => {
     const button = ev.target.closest('.remove');
@@ -252,7 +263,7 @@ export function workoutCommand(cmd, heard) {
   }
   // Mesmo exercício no mesmo dia: junta as séries.
   const existing = state.workouts.find((w) => same(w) && fold(w.name) === fold(cmd.name));
-  strengthForm(existing ? { ...existing, sets: [...existing.sets, ...cmd.sets] } : { id: uid(), name: cmd.name, date: cmd.date, sets: cmd.sets }, heard);
+  strengthForm(existing ? { ...existing, sets: [...existing.sets, ...cmd.sets] } : { id: uid(), name: cmd.name, date: cmd.date, sets: defaultSets(cmd.sets, cmd.counted) }, heard);
 }
 
 export const treinoActions = {

@@ -334,9 +334,9 @@ function workoutCommand(text, f, now) {
     return { type: 'cardio', name: name([d.span], d.span[0]).replace(/^Cardio (?:de |na |no )/i, '').replace(/^./, (c) => c.toUpperCase()) || 'Cardio', minutes: d.minutes, date: day };
   }
   if (!isStrength(body)) return null;
-  const { sets, spans } = parseSets(body);
+  const { sets, spans, counted } = parseSets(body);
   if (!sets.length) return null;
-  return { type: 'strength', name: name(spans, spans[0][0]), sets, date: day };
+  return { type: 'strength', name: name(spans, spans[0][0]), sets, counted, date: day };
 }
 
 function expense(raw, rawFolded, now, categories, fallback = 'outros') {

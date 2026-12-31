@@ -1,5 +1,6 @@
 import { DEFAULT_CATEGORIES, fold } from './parser.js';
 import { KINDS } from './money.js';
+import { isClientId } from './gevent.js';
 import { METHODS, MOVES } from './wallet.js';
 
 const KEY = 'lifing:v1';
@@ -16,6 +17,7 @@ const fresh = () => ({
   events: [],
   reading: { goal: 30, remind: true, time: '21:00', lastReminder: null, log: {}, timer: null, pages: [], highlights: [] },
   leads: [1440, 60],
+  gcal: { clientId: '', deleted: [] }, // Google Agenda
 });
 
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -68,7 +70,7 @@ export function sanitize(data) {
         : { id: w.id, type: 'strength', date: w.date, name: str(w.name), sets: list(w.sets).map((s) => ({ reps: positive(s.reps), kg: positive(s.kg) })) })),
     events: list(data.events)
       .filter((e) => isId(e.id) && isDate(e.date) && (e.time === null || isTime(e.time)))
-      .map((e) => ({ id: e.id, title: str(e.title), date: e.date, time: e.time, fired: Array.isArray(e.fired) ? e.fired.filter(Number.isFinite) : [] })),
+      .map((e) => ({ ...(typeof e.synced === 'boolean' && { synced: e.synced }), id: e.id, title: str(e.title), date: e.date, time: e.time, fired: Array.isArray(e.fired) ? e.fired.filter(Number.isFinite) : [] })),
     reading: {
       goal: Number(r.goal) >= 1 && Number(r.goal) <= 180 ? Math.round(r.goal) : 30,
       remind: r.remind !== false,
@@ -82,6 +84,10 @@ export function sanitize(data) {
       highlights: list(r.highlights)
         .filter((x) => isId(x.id) && isDate(x.date) && typeof x.text === 'string')
         .map((x) => ({ id: x.id, date: x.date, book: str(x.book), page: positive(x.page) ?? 0, text: x.text.slice(0, 2000) })),
+    },
+    gcal: {
+      clientId: isClientId(data.gcal?.clientId) ? data.gcal.clientId : '',
+      deleted: (Array.isArray(data.gcal?.deleted) ? data.gcal.deleted : []).filter(isId),
     },
     leads: Array.isArray(data.leads) ? data.leads.filter((n) => Number.isInteger(n) && n >= 0) : base.leads,
   };
