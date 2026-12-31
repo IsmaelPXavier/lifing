@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCommand } from '../app/js/parser.js';
-import { volume, periods, trend } from '../app/js/workout.js';
+import { volume, periods, trend, defaultSets } from '../app/js/workout.js';
 
 const now = new Date(2026, 11, 30, 10, 0); // quarta, 30/12/2026
 const p = (text) => parseCommand(text, { now });
@@ -19,7 +19,10 @@ const cases = [
   ['desenvolvimento 10 repetições', 'Desenvolvimento', sets([10, null])],
 ];
 for (const [text, name, expected] of cases) {
-  test(`treino: ${text}`, () => assert.deepEqual(p(text), { type: 'strength', name, sets: expected, date: '2026-12-30' }));
+  test(`treino: ${text}`, () => {
+    const { counted, ...cmd } = p(text);
+    assert.deepEqual(cmd, { type: 'strength', name, sets: expected, date: '2026-12-30' });
+  });
 }
 
 test('série a mais, data e volume', () => {
@@ -64,4 +67,12 @@ test('mês começado pela metade fica fora da tendência', () => {
   const list = periods([{ type: 'strength', date: '2026-09-20', sets: sets([10, 40]) }], 'mes', 6, now);
   // set, out, nov são os completos; setembro começou no dia 20 e não conta.
   assert.equal(trend(list, 3, '2026-09-20'), null);
+});
+
+test('4 séries por padrão', () => {
+  const sets = (text) => { const c = parseCommand(text); return defaultSets(c.sets, c.counted).length; };
+  assert.equal(sets('supino 8 repetições com 20 quilos'), 4);
+  assert.equal(sets('supino 3 séries de 10 com 20 quilos'), 3);
+  assert.equal(sets('supino 1 série de 10 com 20 quilos'), 1);
+  assert.equal(sets('supino primeira série 8 com 20 quilos, segunda série 15 com 30 quilos'), 2);
 });

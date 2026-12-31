@@ -7,6 +7,8 @@ import { initLeitura, diaryCards, leituraActions, pagesForm, startHighlight } fr
 import { METHODS, MOVES, needsMethod, balances, openBill, moodOf, flow } from './wallet.js';
 import { updateMascot, animateMascot, explainMascot, replayMascot } from './mascote.js';
 import { listen, voiceSupported } from './voice.js';
+import { connected, loadGoogle, syncGoogle, pending, markUpcoming, disconnect } from './gcal.js';
+import { isClientId } from './gevent.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $('#view');
@@ -246,7 +248,8 @@ const screens = {
         ${[2880, 1440, 180, 60, 15].map((l) => `<label class="check"><input type="checkbox" data-lead="${l}" ${state.leads.includes(l) ? 'checked' : ''}> ${leadLabel(l)}</label>`).join('')}
         <p class="note">Esses avisos dependem do Lifing estar aberto (ou em segundo plano recente). Em compromissos importantes, toque nele e use “Salvar na Google Agenda”.</p>
         ${notifyButton()}
-      </section>`;
+      </section>
+      ${connected() && pending() ? `<section class="card"><p>${pending()} mudança(s) ainda não enviada(s) para a Google Agenda.</p><button class="primary" data-act="google-sync">Enviar pendentes</button></section>` : ''}`;
   },
 };
 
@@ -385,12 +388,13 @@ function eventForm(e, heard) {
     <label>Data<input name="date" type="date" required value="${e.date}"></label>
     <label>Horário (opcional)<input name="time" type="time" value="${e.time || ''}"></label>`,
   (v) => {
-    const item = { id: e.id, title: v.title.trim() || 'Compromisso', date: v.date, time: v.time || null, fired: [] };
+    const item = { id: e.id, title: v.title.trim() || 'Compromisso', date: v.date, time: v.time || null, fired: [], synced: false };
     const moved = !saved || saved.date !== item.date || saved.time !== item.time;
     item.fired = moved ? pastLeads(item, state.leads) : saved.fired;
     upsert('events', item);
     selected = item.date;
     askNotifications();
+    if (connected()) return void sendToGoogle(); // ainda dentro do toque em Salvar
     // Oferece o alarme garantido logo após salvar.
     setTimeout(() => openSheet(`<h2>Salvo ✓</h2>
       <p><b>${esc(item.title)}</b><br>${day(item.date, { weekday: 'long', day: 'numeric', month: 'long' })}${item.time ? ` às ${item.time}` : ''}</p>
@@ -399,6 +403,25 @@ function eventForm(e, heard) {
   },
   saved ? `<a class="button" target="_blank" rel="noopener" href="${calendarLink(saved)}">Salvar na Google Agenda</a>
     <button class="danger" data-act="delete" data-list="events" data-id="${e.id}">Excluir</button>` : '');
+}
+
+function sendToGoogle(options) {
+  syncGoogle(options)
+    .then((n) => {
+      if (n || options?.consent) toast('Google Agenda atualizada ✓');
+    })
+    .catch((err) => toast(`Não enviei para a Google Agenda: ${err.message}. Toque em “Enviar pendentes” em Compromissos.`))
+    .finally(() => {
+      if (!sheet.open) render();
+    });
+}
+
+function googleSettings() {
+  return connected()
+    ? `<p class="note">✓ Google Agenda ligada: os compromissos vão para lá ao salvar.</p>
+      <div class="row"><button data-act="google-off">Desligar Google Agenda</button></div>`
+    : `<label>Google Agenda: ID do cliente<input id="client-id" autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com"></label>
+      <div class="row"><button data-act="google-on">Conectar Google Agenda</button></div>`;
 }
 
 const kindOptions = (current) => Object.entries(KINDS).map(([v, label]) => `<option value="${v}" ${v === current ? 'selected' : ''}>${label}</option>`).join('');
@@ -478,7 +501,9 @@ function settingsSheet() {
     <p class="note">Seus dados ficam apenas neste aparelho. Limpar os dados do navegador apaga tudo, então baixe um backup de vez em quando.</p>
     <label class="check"><input type="checkbox" id="show-pet" ${state.mascot ? 'checked' : ''}> Mostrar o hamster</label>
     <div class="row"><button data-act="export">Baixar backup</button><label class="button">Restaurar<input type="file" id="import" accept="application/json,.json" hidden></label></div>
-    ${notifyButton()}`);
+    ${notifyButton()}
+    ${googleSettings()}`);
+  if (!connected()) loadGoogle().catch(() => {});
   $('#show-pet', sheet).addEventListener('change', (ev) => {
     state.mascot = ev.target.checked;
     save();
@@ -711,9 +736,31 @@ const actions = {
   delete: (el) => {
     if (!confirm('Excluir?')) return;
     remove(el.dataset.list, el.dataset.id);
+    if (el.dataset.list === 'events' && connected()) {
+      state.gcal.deleted.push(el.dataset.id);
+      save();
+      sendToGoogle();
+    }
     sheet.close();
     render();
   },
+  'google-on': () => {
+    const clientId = $('#client-id', sheet).value.trim();
+    if (!isClientId(clientId)) return toast('Esse não parece um ID do cliente. Ele termina em .apps.googleusercontent.com');
+    state.gcal.clientId = clientId;
+    markUpcoming(today());
+    // Se o Google não carregou a tempo, o botão “Enviar pendentes” resolve.
+    sendToGoogle({ consent: true });
+    sheet.close();
+    render();
+  },
+  'google-off': () => {
+    if (!confirm('Desligar a Google Agenda? O que já foi enviado continua lá.')) return;
+    disconnect();
+    sheet.close();
+    render();
+  },
+  'google-sync': () => sendToGoogle(),
   'del-category': (el) => {
     const removed = state.categories.find((c) => c.id === el.dataset.id);
     const target = fallbackCategory(state.categories, removed);
@@ -756,6 +803,7 @@ view.addEventListener('change', (ev) => {
     if (ev.target.checked) state.leads.push(l);
     // Não dispara em massa avisos de horários que já passaram.
     for (const e of state.events) e.fired = [...new Set([...e.fired, ...pastLeads(e, [l])])];
+    if (connected()) markUpcoming(today()); // os avisos lá também mudam
   } else if (set === 'remind') {
     state.reading.remind = ev.target.checked;
     if (ev.target.checked) askNotifications();
@@ -823,6 +871,7 @@ setInterval(checkReminders, 30000);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 navigator.storage?.persist?.();
+if (connected()) loadGoogle().catch(() => {});
 render();
 tickTimer();
 checkReminders();

@@ -30,6 +30,7 @@ export function parseSets(f) {
   const spans = [];
   let cur = { reps: null, kg: null };
   let count = 1;
+  let counted = false; // a quantidade de séries foi dita
   const flush = () => {
     if (cur.reps !== null || cur.kg !== null) for (let i = 0; i < Math.min(count, 20); i++) sets.push({ ...cur });
     cur = { reps: null, kg: null };
@@ -40,10 +41,12 @@ export function parseSets(f) {
     spans.push([m.index, m.index + m[0].length]);
     if (g.sep) flush();
     else if (g.count) {
+      counted = true;
       flush();
       count = Number(g.count);
       cur.reps = Number(g.creps);
     } else if (g.only) {
+      counted = true;
       flush();
       count = Number(g.only);
     } else if (g.preps) {
@@ -58,7 +61,7 @@ export function parseSets(f) {
     }
   }
   flush();
-  return { sets, spans };
+  return { sets, spans, counted };
 }
 
 export function findDuration(f) {
@@ -147,3 +150,7 @@ export function trend(list, size, firstDate, key = 'volume', limit = 5) {
   const percent = ((slope * (size - 1)) / mean) * 100;
   return { percent, status: percent > limit ? 'evoluindo' : percent < -limit ? 'declinio' : 'estagnado' };
 }
+
+export const DEFAULT_SETS = 4;
+// Uma série dita sem quantidade vira 4 iguais; quantidade dita ou séries ditadas ficam como estão.
+export const defaultSets = (sets, counted) => (!counted && sets.length === 1 ? Array.from({ length: DEFAULT_SETS }, () => ({ ...sets[0] })) : sets);
